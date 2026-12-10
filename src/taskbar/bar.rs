@@ -32,8 +32,7 @@ use super::drop;
 use super::layout::{BUTTON_W, Contents, DockParts, layout_dock};
 use super::lens::{GROWTH, Lens};
 use crate::config::{BarShape, Rgba, TaskbarCfg, Theme};
-use crate::controls::network::{Link, bars_index};
-use crate::controls::panel::{WIFI_BARS, battery_color, battery_glyph, volume_glyph};
+use crate::controls::panel::{battery_color, battery_glyph};
 use crate::layout::{RectF, RectI};
 use crate::log;
 use windows::Win32::Graphics::Gdi::{CreateRectRgn, SetWindowRgn};
@@ -107,10 +106,6 @@ const GLYPH_MIC: char = '\u{E720}';
 const GLYPH_MIC_OFF: char = '\u{EC54}';
 const MIC_ICON: f32 = 15.0;
 const MUTED: Rgba = Rgba(0xFF, 0x6B, 0x6B, 0xFF);
-/// A cable: online without Wi-Fi.
-const GLYPH_WIRED: char = '\u{E839}';
-/// How faint the Wi-Fi icon is while offline.
-const OFFLINE_ALPHA: u8 = 0x60;
 const GLYPH_MORE: char = '\u{E712}';
 const GLYPH_SEARCH: char = '\u{E721}';
 const GLYPH_APP: char = '\u{ECAA}';
@@ -125,8 +120,6 @@ pub enum BarHit {
     Tray(usize),
     Chevron,
     Mic,
-    Wifi,
-    Volume,
     Battery,
     Clock,
     /// The strip that shows the desktop.
@@ -151,9 +144,6 @@ pub struct BarScene {
     pub search: bool,
     /// `None` on a PC without one, or when its button is off.
     pub mic: Option<Mic>,
-    /// The network and the volume (0 to 1, muted), when their buttons are on.
-    pub wifi: Option<Link>,
-    pub volume: Option<(f32, bool)>,
     /// (percent, charging); `None` on a PC without a battery.
     pub battery: Option<(u8, bool)>,
     /// Every app, pinned ones first. Those that don't fit go under "more".
@@ -589,8 +579,6 @@ impl Bar {
             chevron: scene.chevron.is_some(),
             search: scene.search,
             mic: scene.mic.is_some(),
-            wifi: scene.wifi.is_some(),
-            volume: scene.volume.is_some(),
             battery: scene.battery.is_some(),
             clock: scene.clock.is_some(),
             desktop: scene.desktop,
@@ -760,8 +748,6 @@ fn hits_of(p: &DockParts) -> Vec<(RectF, BarHit)> {
     v.extend(p.chevron.map(|r| (r, BarHit::Chevron)));
     v.extend(p.tray.iter().enumerate().map(|(i, r)| (*r, BarHit::Tray(i))));
     v.extend(p.mic.map(|r| (r, BarHit::Mic)));
-    v.extend(p.wifi.map(|r| (r, BarHit::Wifi)));
-    v.extend(p.volume.map(|r| (r, BarHit::Volume)));
     v.extend(p.battery.map(|r| (r, BarHit::Battery)));
     v.extend(p.clock.map(|r| (r, BarHit::Clock)));
     v.extend(p.desktop.map(|r| (r, BarHit::Desktop)));
@@ -853,13 +839,6 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
     if let (Some(cell), Some(m)) = (parts.mic, scene.mic) {
         let (glyph, color) = mic_look(m, scene.accent, theme);
         p.icon(glyph, cell, MIC_ICON, color);
-    }
-    if let (Some(cell), Some(link)) = (parts.wifi, scene.wifi) {
-        let (glyph, color) = wifi_look(link, theme);
-        p.icon(glyph, cell, MIC_ICON, color);
-    }
-    if let (Some(cell), Some((level, muted))) = (parts.volume, scene.volume) {
-        p.icon(volume_glyph(level, muted), cell, MIC_ICON, theme.text);
     }
     if let (Some(cell), Some(level)) = (parts.battery, scene.battery) {
         battery(p, cell, level, theme, side.is_vertical());
@@ -980,16 +959,6 @@ fn windows_logo(p: &mut Painter, cell: RectF, c: Rgba, zoom: f32) {
     }
 }
 
-/// Wi-Fi's bars, a cable, or a faint Wi-Fi icon while offline.
-fn wifi_look(link: Link, theme: &Theme) -> (char, Rgba) {
-    let Rgba(r, g, b, _) = theme.text;
-    match link {
-        Link::Wifi(bars) => (WIFI_BARS[bars_index(bars)], theme.text),
-        Link::Wired => (GLYPH_WIRED, theme.text),
-        Link::Offline => (WIFI_BARS[4], Rgba(r, g, b, OFFLINE_ALPHA)),
-    }
-}
-
 /// Red while muted, the accent while an app listens.
 fn mic_look(m: Mic, accent: Rgba, theme: &Theme) -> (char, Rgba) {
     match m {
@@ -1029,17 +998,6 @@ fn clock(p: &mut Painter, cell: RectF, theme: &Theme, (time, date): &(String, St
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_network_button_shows_bars_a_cable_or_a_faint_wifi() {
-        let theme = Theme::default();
-        assert_eq!(wifi_look(Link::Wifi(5), &theme), ('\u{E701}', theme.text));
-        assert_eq!(wifi_look(Link::Wifi(1), &theme).0, '\u{E871}');
-        assert_eq!(wifi_look(Link::Wired, &theme), (GLYPH_WIRED, theme.text));
-        let (g, c) = wifi_look(Link::Offline, &theme);
-        assert_eq!(g, '\u{E701}');
-        assert!(c.3 < theme.text.3);
-    }
 
     const MIC_TEST_ACCENT: Rgba = Rgba(1, 2, 3, 0xFF);
 
@@ -1228,7 +1186,7 @@ mod tests {
             active,
             flashing: false,
         };
-        let contents = Contents { search: true, tasks: 8, tray: 0, chevron: true, mic: true, wifi: true, volume: true, battery: true, clock: true, desktop: true };
+        let contents = Contents { search: true, tasks: 8, tray: 0, chevron: true, mic: true, battery: true, clock: true, desktop: true };
         let w = layout_dock(THICK, 1200.0, false, contents, BUTTON_W).len.ceil();
         let lens = lens(w);
         let thick = THICK + lens.swell();
@@ -1251,8 +1209,6 @@ mod tests {
                 hover: None,
                 search: true,
                 mic: Some(Mic { muted: false, in_use: false }),
-                wifi: Some(Link::Wifi(5)),
-                volume: Some((0.6, false)),
                 battery: Some((84, false)),
                 tasks,
                 tray: Vec::new(),

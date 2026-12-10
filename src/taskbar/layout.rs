@@ -41,9 +41,6 @@ pub struct DockParts {
     pub tray: Vec<RectF>,
     /// None on a PC without a microphone, or when it's switched off.
     pub mic: Option<RectF>,
-    /// Wi-Fi and volume, when they're switched on.
-    pub wifi: Option<RectF>,
-    pub volume: Option<RectF>,
     /// None on a PC without a battery.
     pub battery: Option<RectF>,
     /// Only when it's switched on (the notch shows the time too).
@@ -60,8 +57,6 @@ pub struct Contents {
     pub tray: usize,
     pub chevron: bool,
     pub mic: bool,
-    pub wifi: bool,
-    pub volume: bool,
     pub battery: bool,
     pub clock: bool,
     pub desktop: bool,
@@ -70,7 +65,7 @@ pub struct Contents {
 /// Lays out a dock `thick` DIPs thick that may be at most `max_len` long,
 /// with Start's and the apps' buttons `button` long.
 pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents, button: f32) -> DockParts {
-    let Contents { search, tasks, tray, chevron, mic, wifi, volume, battery, clock, desktop } = contents;
+    let Contents { search, tasks, tray, chevron, mic, battery, clock, desktop } = contents;
     let cell = |at: f32, size: f32| {
         if vertical { RectF { x: 0.0, y: at, w: thick, h: size } } else { RectF { x: at, y: 0.0, w: size, h: thick } }
     };
@@ -78,11 +73,10 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
     let battery_len = if battery { battery_len } else { 0.0 };
     let clock_len = if clock { clock_len } else { 0.0 };
     // With nothing after it, there is nothing to divide.
-    let divider_len = if tray > 0 || chevron || mic || wifi || volume || battery || clock || desktop { DIVIDER } else { 0.0 };
+    let divider_len = if tray > 0 || chevron || mic || battery || clock || desktop { DIVIDER } else { 0.0 };
     let desktop_len = if desktop { DESKTOP_W } else { 0.0 };
     let mic_len = if mic { TRAY_W } else { 0.0 };
-    let quick_len = TRAY_W * (wifi as u8 + volume as u8) as f32;
-    let tail = divider_len + if chevron { CHEVRON_W } else { 0.0 } + TRAY_W * tray as f32 + mic_len + quick_len + battery_len + clock_len + desktop_len;
+    let tail = divider_len + if chevron { CHEVRON_W } else { 0.0 } + TRAY_W * tray as f32 + mic_len + battery_len + clock_len + desktop_len;
     let search_len = if search { button } else { 0.0 };
     let fixed = DOCK_PAD + button + search_len + tail + DOCK_PAD;
 
@@ -107,12 +101,10 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
     let chevron = chevron.then(|| take(CHEVRON_W));
     let tray_cells = (0..tray).map(|_| take(TRAY_W)).collect();
     let mic = mic.then(|| take(mic_len));
-    let wifi = wifi.then(|| take(TRAY_W));
-    let volume = volume.then(|| take(TRAY_W));
     let battery = battery.then(|| take(battery_len));
     let clock = clock.then(|| take(clock_len));
     let desktop = desktop.then(|| take(desktop_len));
-    DockParts { len: at + DOCK_PAD, start, search, tasks: task_cells, more, divider, chevron, tray: tray_cells, mic, wifi, volume, battery, clock, desktop }
+    DockParts { len: at + DOCK_PAD, start, search, tasks: task_cells, more, divider, chevron, tray: tray_cells, mic, battery, clock, desktop }
 }
 
 impl DockParts {
@@ -130,8 +122,6 @@ impl DockParts {
             chevron: self.chevron.map(m),
             tray: self.tray.iter().copied().map(m).collect(),
             mic: self.mic.map(m),
-            wifi: self.wifi.map(m),
-            volume: self.volume.map(m),
             battery: self.battery.map(m),
             clock: self.clock.map(m),
             desktop: self.desktop.map(m),
@@ -144,11 +134,11 @@ mod tests {
     use super::*;
 
     /// Just the battery and the clock.
-    const ENDS: Contents = Contents { search: false, tasks: 0, tray: 0, chevron: false, mic: false, wifi: false, volume: false, battery: true, clock: true, desktop: false };
+    const ENDS: Contents = Contents { search: false, tasks: 0, tray: 0, chevron: false, mic: false, battery: true, clock: true, desktop: false };
 
     #[test]
     fn the_show_desktop_strip_ends_the_dock() {
-        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, wifi: false, volume: false, battery: true, clock: true, desktop: false };
+        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, battery: true, clock: true, desktop: false };
         let without = layout_dock(48.0, 1536.0, false, all, BUTTON_W);
         let with = layout_dock(48.0, 1536.0, false, Contents { desktop: true, ..all }, BUTTON_W);
         let d = with.desktop.expect("the strip");
@@ -164,24 +154,8 @@ mod tests {
     }
 
     #[test]
-    fn wifi_and_volume_sit_between_the_microphone_and_the_battery() {
-        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, wifi: false, volume: false, battery: true, clock: true, desktop: false };
-        let without = layout_dock(48.0, 1536.0, false, all, BUTTON_W);
-        let with = layout_dock(48.0, 1536.0, false, Contents { wifi: true, volume: true, ..all }, BUTTON_W);
-        let (mic, wifi, volume, battery) = (with.mic.unwrap(), with.wifi.unwrap(), with.volume.unwrap(), with.battery.unwrap());
-        assert_eq!(with.len, without.len + 2.0 * TRAY_W);
-        assert_eq!((wifi.x, wifi.w), (mic.x + mic.w, TRAY_W));
-        assert_eq!((volume.x, volume.w), (wifi.x + wifi.w, TRAY_W));
-        assert_eq!(battery.x, volume.x + volume.w);
-        assert_eq!((without.wifi, without.volume), (None, None));
-        // On their own they still have a divider before them.
-        let alone = layout_dock(48.0, 1536.0, false, Contents { volume: true, ..Contents::default() }, BUTTON_W);
-        assert_eq!(alone.divider.w, DIVIDER);
-    }
-
-    #[test]
     fn dock_is_as_long_as_its_contents() {
-        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, wifi: false, volume: false, battery: true, clock: true, desktop: false };
+        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, battery: true, clock: true, desktop: false };
         let p = layout_dock(48.0, 1536.0, false, all, BUTTON_W);
         assert_eq!(p.len, 391.0);
         assert_eq!((p.start.x, p.tasks[2].x, p.divider.x, p.clock.map(|c| c.x)), (6.0, 114.0, 150.0, Some(311.0)));

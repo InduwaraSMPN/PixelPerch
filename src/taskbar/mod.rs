@@ -63,8 +63,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use windows::core::w;
 
-use crate::config::{BarHide, Config, QuickOpen, TaskbarCfg, Theme};
-use crate::controls::network::{self, Link};
+use crate::config::{BarHide, Config, TaskbarCfg, Theme};
 use crate::controls::system::send_keys;
 use crate::events::{AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_NUMBER, WM_APP_TASKS};
 use crate::layout::RectI;
@@ -134,10 +133,6 @@ enum Deferred {
     Battery,
     /// The microphone was muted or unmuted, or is another one now.
     Mic,
-    /// The volume changed (0 to 1, muted).
-    Volume(f32, bool),
-    /// The PC went on or off line, or changed network.
-    Link,
     /// A shell hook message (code, lParam).
     Shell(usize, isize),
     /// A window was cloaked or uncloaked.
@@ -203,11 +198,6 @@ struct Host {
     mic: Option<bool>,
     /// (percent, charging) as last drawn; `None` without a battery.
     battery: Option<(u8, bool)>,
-    /// The volume (0 to 1, muted); `None` without a speaker.
-    volume: Option<(f32, bool)>,
-    /// How the PC is online, and Windows' watch on it while Wi-Fi is on the dock.
-    link: Link,
-    net_watch: Option<i64>,
     /// Battery and power source notifications, on the first bar.
     power: Vec<HPOWERNOTIFY>,
     /// Running windows and pins, grouped into buttons.
@@ -269,8 +259,6 @@ fn run(job: Deferred) {
         Deferred::AnimDone(key) => slot.iter_mut().for_each(|h| h.on_anim_done(key)),
         Deferred::Battery => slot.iter_mut().for_each(Host::refresh_battery),
         Deferred::Mic => slot.iter_mut().for_each(Host::refresh_mic),
-        Deferred::Volume(level, muted) => slot.iter_mut().for_each(|h| h.set_volume(Some((level, muted)))),
-        Deferred::Link => slot.iter_mut().for_each(Host::refresh_link),
         Deferred::Shell(code, lp) => slot.iter_mut().for_each(|h| h.on_shell(code, lp)),
         Deferred::Window(w) => slot.iter_mut().for_each(|h| h.on_window(w)),
         Deferred::Close(w) => slot.iter_mut().for_each(|h| h.on_close(w)),
@@ -316,8 +304,6 @@ pub fn on_event(e: &AppEvent) {
     match e {
         AppEvent::TrayChanged => run(Deferred::Tray),
         AppEvent::MicMuted(_) | AppEvent::AudioDeviceChanged => run(Deferred::Mic),
-        AppEvent::Volume { level, muted } => run(Deferred::Volume(*level, *muted)),
-        AppEvent::NetworkChanged => run(Deferred::Link),
         AppEvent::Notifications(all) => {
             NOTES.with_borrow_mut(|n| *n = all.clone());
             run(Deferred::Notifications(all.clone()));
@@ -432,9 +418,6 @@ impl Host {
             press: None,
             over: drop::DragOver::default(),
             number_keys: None,
-            volume: volume_now(),
-            link: network::link(),
-            net_watch: None,
         };
         if mode == Mode::Real {
             // The watchdog first: from the moment Windows' bar is hidden,
@@ -466,7 +449,6 @@ impl Host {
         h.refresh_hiding();
         h.arm_clock();
         h.watch_power();
-        h.watch_network();
         Some(h)
     }
 
@@ -599,8 +581,6 @@ impl Host {
             hover: self.hover.filter(|(h, _)| *h == hwnd.0 as isize).map(|(_, p)| p),
             search: self.cfg.search,
             mic: self.mic_button(),
-            wifi: self.cfg.wifi.then_some(self.link),
-            volume: self.volume.filter(|_| self.cfg.volume),
             battery: self.battery,
             tasks,
             tray,
@@ -663,8 +643,6 @@ impl Host {
     }
 
     fn refresh_mic(&mut self) {
-        // Another speaker has its own volume.
-        self.set_volume(volume_now());
         let now = mic_muted();
         if now != self.mic {
             self.mic = now;
@@ -682,34 +660,7 @@ impl Host {
         }
     }
 
-    fn set_volume(&mut self, now: Option<(f32, bool)>) {
-        if now != self.volume {
-            self.volume = now;
-            if self.cfg.volume {
-                self.redraw_all();
-            }
-        }
-    }
-
-    /// Windows tells when the PC goes on or off line; the signal is looked
-    /// at again each minute (`tick`).
-    fn watch_network(&mut self) {
-        let tx = self.tx.clone();
-        self.net_watch = network::watch(move || tx.send(AppEvent::NetworkChanged));
-    }
-
-    fn refresh_link(&mut self) {
-        let now = network::link();
-        if now != self.link {
-            self.link = now;
-            if self.cfg.wifi {
-                self.redraw_all();
-            }
-        }
-    }
-
     fn tick(&mut self) {
-        self.link = network::link();
         self.battery = crate::controls::system::battery();
         self.redraw_all();
         self.arm_clock();
@@ -1016,7 +967,7 @@ impl Host {
                         self.click_task(i, g, anchor);
                     }
                     Some(BarHit::More) => self.more_menu(i),
-                    Some(h) => click(h, &self.tx, self.cfg.quick),
+                    Some(h) => click(h, &self.tx),
                     None => {}
                 }
             }
@@ -1078,11 +1029,7 @@ fn mic_muted() -> Option<bool> {
     crate::controls::audio::Audio::new().ok()?.mic_muted()
 }
 
-fn volume_now() -> Option<(f32, bool)> {
-    crate::controls::audio::Audio::new().ok()?.volume()
-}
-
-fn click(h: BarHit, tx: &EventSender, quick: QuickOpen) {
+fn click(h: BarHit, tx: &EventSender) {
     let win = VK_LWIN.0;
     match h {
         BarHit::Start => send_keys(&[win]),
@@ -1091,10 +1038,6 @@ fn click(h: BarHit, tx: &EventSender, quick: QuickOpen) {
         BarHit::Desktop => send_keys(&[win, u16::from(b'D')]),
         BarHit::Mic => crate::controls::system::open(tray::MIC_SETTINGS),
         BarHit::Battery => tx.send(AppEvent::OpenControls),
-        BarHit::Wifi | BarHit::Volume => match quick {
-            QuickOpen::Island => tx.send(AppEvent::OpenControls),
-            QuickOpen::Windows => send_keys(&[win, u16::from(b'A')]),
-        },
         BarHit::Task(_) | BarHit::More | BarHit::Tray(_) | BarHit::Chevron => {}
     }
 }
@@ -1111,7 +1054,6 @@ impl Drop for Host {
         self.flyout = None;
         self.fading.clear();
         self.unwatch_power();
-        self.net_watch.take().map(network::unwatch);
         if let Some(w) = self.watching.take() {
             winwatch::stop(HWND(w as *mut _));
             SHELL_MSG.set(0);
