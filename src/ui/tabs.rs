@@ -81,8 +81,14 @@ pub struct TabWheel {
 
 impl TabWheel {
     /// Adds `delta` (positive: towards the next tab) at `now_ms`; returns
-    /// -1, 0 or 1 tabs to move.
+    /// how many tabs to move.
     pub fn turn(&mut self, delta: i32, now_ms: u64) -> i32 {
+        // A mouse wheel's whole notches: one tab each, however fast it spins.
+        if delta != 0 && delta % NOTCH == 0 {
+            self.acc = 0;
+            self.quiet_until = 0;
+            return delta / NOTCH;
+        }
         if now_ms < self.quiet_until {
             // The rest of a swipe that has moved already keeps it resting.
             self.quiet_until = now_ms + QUIET_MS;
@@ -145,6 +151,20 @@ mod tests {
         // Once it has settled, the next swipe moves one more.
         let later: i32 = (0..30).map(|i| w.turn(-25, 1000 + i * 10)).sum();
         assert_eq!(later, -1);
+    }
+
+    #[test]
+    fn a_fast_wheel_spin_moves_one_tab_per_notch() {
+        let mut w = TabWheel::default();
+        let moved: i32 = (0..5).map(|i| w.turn(120, i * 15)).sum();
+        assert_eq!(moved, 5);
+        // Windows may join a fast spin's notches into one message.
+        assert_eq!(w.turn(360, 100), 3);
+        assert_eq!(w.turn(-120, 110), -1);
+        // A wheel notch right after a touchpad swipe still counts.
+        let mut w = TabWheel::default();
+        let _: i32 = (0..8).map(|i| w.turn(25, i * 10)).sum();
+        assert_eq!(w.turn(120, 90), 1);
     }
 
     #[test]
