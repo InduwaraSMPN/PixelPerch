@@ -20,6 +20,7 @@ use super::{Host, clock, icons};
 use crate::layout::RectI;
 use crate::log;
 use crate::render::image::icon_bitmap;
+use crate::i18n::tr;
 
 /// What the dock knows of the tray between redraws.
 #[derive(Default)]
@@ -310,18 +311,18 @@ impl Host {
             },
             BarHit::Task(g) => self.task_tip(i, g),
             BarHit::Clock => clock::long_date(),
-            BarHit::Start => "Start".into(),
-            BarHit::Search => "Search".into(),
-            BarHit::Chevron => "Show hidden icons".into(),
-            BarHit::More => "More apps".into(),
+            BarHit::Start => tr("Start").into(),
+            BarHit::Search => tr("Search").into(),
+            BarHit::Chevron => tr("Show hidden icons").into(),
+            BarHit::More => tr("More apps").into(),
             BarHit::Mic => match (&self.tray_view.mic_use, self.mic) {
-                (_, Some(true)) => "Microphone is muted".into(),
+                (_, Some(true)) => tr("Microphone is muted").into(),
                 (Some(who), _) if !who.is_empty() => who.clone(),
-                (Some(_), _) => "Microphone in use".into(),
-                _ => "Microphone".into(),
+                (Some(_), _) => tr("Microphone in use").into(),
+                _ => tr("Microphone").into(),
             },
             BarHit::Battery => String::new(),
-            BarHit::Desktop => "Show desktop".into(),
+            BarHit::Desktop => tr("Show desktop").into(),
         };
         let Some(anchor) = self.bars[i].part_on_screen(part) else { return };
         let mon = self.bars[i].monitor.clone();

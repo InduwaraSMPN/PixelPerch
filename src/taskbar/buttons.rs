@@ -24,6 +24,7 @@ use crate::log;
 use crate::settings::edit::{save_key, toml_array};
 use crate::ui::painter::{Align, TextStyle};
 use crate::window::tray::TrayCommand;
+use crate::i18n::{tr, trf};
 
 /// The least size of the icon drawn grown under the pointer (px).
 const LARGE_PX: i32 = 48;
@@ -57,10 +58,10 @@ enum TaskLine {
 impl TaskLine {
     fn label(self) -> &'static str {
         match self {
-            TaskLine::Pin => "Pin to taskbar",
-            TaskLine::Unpin => "Unpin from taskbar",
-            TaskLine::CloseOne => "Close window",
-            TaskLine::CloseAll => "Close all windows",
+            TaskLine::Pin => k!("Pin to taskbar"),
+            TaskLine::Unpin => k!("Unpin from taskbar"),
+            TaskLine::CloseOne => k!("Close window"),
+            TaskLine::CloseAll => k!("Close all windows"),
         }
     }
 
@@ -334,7 +335,7 @@ impl Host {
         let items = task_lines(group.pin.is_some(), group.windows.len())
             .into_iter()
             .map(|l| MenuItem {
-                label: l.label().to_string(),
+                label: tr(l.label()).to_string(),
                 glyph: Some(l.glyph()),
                 icon: None,
                 bold: false,
@@ -377,7 +378,7 @@ impl Host {
     /// Right click on the dock itself, at (`x`, `y`) in bar `i` (client px).
     pub(super) fn dock_menu(&mut self, i: usize, x: i32, y: i32) {
         let mut items = vec![MenuItem {
-            label: "Taskbar settings".into(),
+            label: tr("Taskbar settings").into(),
             glyph: Some(GLYPH_SETTINGS),
             icon: None,
             bold: false,
@@ -385,7 +386,7 @@ impl Host {
         }];
         let hides = self.cfg.hiding() != BarHide::Off;
         items.push(MenuItem {
-            label: if hides { "Turn auto-hide off" } else { "Turn auto-hide on" }.into(),
+            label: if hides { tr("Turn auto-hide off") } else { tr("Turn auto-hide on") }.into(),
             glyph: Some(if hides { GLYPH_PIN } else { GLYPH_UNPIN }),
             icon: None,
             bold: false,
@@ -393,7 +394,7 @@ impl Host {
         });
         if super::enabled() {
             items.push(MenuItem {
-                label: "Show Windows' taskbar".into(),
+                label: tr("Show Windows' taskbar").into(),
                 glyph: Some(GLYPH_TASKBAR),
                 icon: None,
                 bold: false,
@@ -407,7 +408,7 @@ impl Host {
 
     /// Right click on a tray icon whose app can't be reached for its own menu.
     pub(super) fn silent_menu(&mut self, i: usize, icon: &Icon, anchor: Option<RectI>) {
-        let open = MenuItem { label: "Open".into(), glyph: Some(GLYPH_OPEN), icon: None, bold: false, cmd: MenuCmd::Start(icon.exe.clone()) };
+        let open = MenuItem { label: tr("Open").into(), glyph: Some(GLYPH_OPEN), icon: None, bold: false, cmd: MenuCmd::Start(icon.exe.clone()) };
         self.toggle_menu(i, MenuOf::Tray(icon.id), vec![open], anchor);
     }
 
@@ -569,7 +570,7 @@ impl Host {
                     ..TextStyle::default()
                 };
                 let text = RectF { x: r.x + ROW_INDENT, w: r.w - ROW_INDENT - flyout::CLOSE_W, ..*r };
-                p.text(if title.is_empty() { "Untitled window" } else { title }, text, &st);
+                p.text(if title.is_empty() { tr("Untitled window") } else { title }, text, &st);
                 let close = RectF { x: r.x + r.w - flyout::CLOSE_W, w: flyout::CLOSE_W, ..*r };
                 p.icon(GLYPH_CLOSE, close, CLOSE_SIZE, theme.subtext);
             }
@@ -586,7 +587,7 @@ impl Host {
         match group.windows.as_slice() {
             [] => name,
             [one] => self.tasks.window(*one).map(|w| w.title.clone()).filter(|t| !t.is_empty()).unwrap_or(name),
-            many => format!("{name} — {} windows", many.len()),
+            many => trf("{} — {} windows", &[&name, &many.len()]),
         }
     }
 
