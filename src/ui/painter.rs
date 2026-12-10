@@ -176,6 +176,22 @@ impl Painter<'_> {
         unsafe { self.ctx.FillRoundedRectangle(&rr, &self.brush) }
     }
 
+    /// The outline of a rounded rectangle, `width` thick, just inside `r`.
+    pub fn round_rect_stroke(&mut self, r: RectF, radius: f32, width: f32, c: Rgba) {
+        self.set(c);
+        let half = width / 2.0;
+        let rr = D2D1_ROUNDED_RECT { rect: d2d_rect(r.inset(half)), radiusX: (radius - half).max(0.0), radiusY: (radius - half).max(0.0) };
+        unsafe { self.ctx.DrawRoundedRectangle(&rr, &self.brush, width, None) }
+    }
+
+    /// A rounded rectangle lit from above: `c` at `alpha` at the top fading
+    /// to clear at the bottom, as light on glass.
+    pub fn sheen(&mut self, r: RectF, radius: f32, c: Rgba, alpha: u8) {
+        let Some(brush) = self.gradient(c, alpha, Vector2 { x: r.x, y: r.y }, Vector2 { x: r.x, y: r.y + r.h }) else { return };
+        let rr = D2D1_ROUNDED_RECT { rect: d2d_rect(r), radiusX: radius, radiusY: radius };
+        unsafe { self.ctx.FillRoundedRectangle(&rr, &brush) }
+    }
+
     /// Clips drawing to `r` until `pop_clip`.
     pub fn push_clip(&mut self, r: RectF) {
         unsafe { self.ctx.PushAxisAlignedClip(&d2d_rect(r), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE) }

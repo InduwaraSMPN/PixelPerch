@@ -28,7 +28,8 @@ use crate::config::{Rgba, Theme};
 use crate::layout::RectF;
 use crate::log;
 use crate::render::device::RenderDevice;
-use crate::settings::window::{aurora, glass, raise, switch};
+use crate::settings::widgets::{self, switch};
+use crate::settings::window::{aurora, glass, raise};
 use crate::ui::painter::{Align, Painter, TextCache, TextStyle, draw_on};
 
 const CLASS: PCWSTR = w!("PixelPerchSetup");
@@ -452,7 +453,7 @@ fn note(p: &mut Painter, text: &str) {
 
 /// A card with a label and what stands under it, as in Settings.
 fn card(p: &mut Painter, r: RectF, label: &str, text: &str, room: f32) {
-    p.round_rect(r, 12.0, faint(0x0C));
+    widgets::card(p, r);
     let st = TextStyle { size: 13.5, weight: 600, color: WHITE, ..TextStyle::default() };
     p.text(label, RectF { x: r.x + 18.0, y: r.y + 12.0, w: r.w - 36.0 - room, h: 20.0 }, &st);
     let st = TextStyle { size: 11.5, color: faint(0x96), ..TextStyle::default() };

@@ -1,7 +1,9 @@
 //! What the Settings window shows: pages of rows, each bound to one config
 //! key. Pure data plus the small maths the window needs.
 
-use crate::config::{Backdrop, BarApps, BatteryOpens, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, Config, Dodge, FollowMode, Idle, PANELS, Shape, SortBy, with_panel};
+use std::ops::Range;
+
+use crate::config::{Backdrop, Rgba, BarApps, BatteryOpens, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, Config, Dodge, FollowMode, Idle, PANELS, Shape, SortBy, with_panel};
 use crate::layout::{OPEN_WIDTH_MIN, SLIM_H_MAX, SLIM_H_MIN};
 use crate::panels::PanelId;
 use crate::window::hotkeys::Hotkey;
@@ -44,16 +46,54 @@ pub struct Row {
     pub label: &'static str,
     pub desc: &'static str,
     pub control: Control,
+    /// Starts a new card, apart from the rows above.
+    pub apart: bool,
+}
+
+impl Row {
+    /// The same row, at the top of a card of its own.
+    fn apart(self) -> Row {
+        Row { apart: true, ..self }
+    }
+}
+
+impl Control {
+    /// Shows more than one line of things, so it has a card to itself.
+    pub fn is_block(&self) -> bool {
+        matches!(self, Control::Themes | Control::Muted | Control::DataFolder | Control::Updates | Control::Calendars)
+    }
 }
 
 pub struct Page {
     pub title: &'static str,
     pub glyph: char,
+    /// One line under the page's title.
+    pub subtitle: &'static str,
+    /// Behind the page's icon in the sidebar.
+    pub colour: Rgba,
     pub rows: Vec<Row>,
 }
 
 fn row(label: &'static str, desc: &'static str, control: Control) -> Row {
-    Row { label, desc, control }
+    Row { label, desc, control, apart: false }
+}
+
+/// Which rows share a card: a block control has one to itself, the tabs
+/// switched on and off share one, and a row marked apart starts a new one.
+pub fn cards(rows: &[Row]) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::new();
+    for (i, r) in rows.iter().enumerate() {
+        let joins = i > 0 && {
+            let prev = &rows[i - 1];
+            let tab = |c: &Control| matches!(c, Control::Panel(_));
+            !r.apart && !r.control.is_block() && !prev.control.is_block() && tab(&r.control) == tab(&prev.control)
+        };
+        match out.last_mut() {
+            Some(card) if joins => card.end = i + 1,
+            _ => out.push(i..i + 1),
+        }
+    }
+    out
 }
 
 fn toggle(table: &'static str, key: &'static str, get: fn(&Config) -> bool) -> Control {
@@ -70,6 +110,8 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: "General",
             glyph: '\u{E713}',
+            subtitle: "Startup, updates and where the island shows",
+            colour: Rgba(0x8A, 0x8F, 0x98, 0xFF),
             rows: vec![
                 row("Start with Windows", "Open PixelPerch when you sign in", toggle("general", "start_with_windows", |c| c.general.start_with_windows)),
                 row("Look for updates", "On GitHub, every 10 minutes; they are installed when you say so", toggle("general", "updates", |c| c.general.updates)),
@@ -85,7 +127,7 @@ pub fn pages() -> Vec<Page> {
                             _ => "follow",
                         },
                     },
-                ),
+                ).apart(),
                 row("Hide in fullscreen", "Games and videos get the whole screen", toggle("island", "hide_in_fullscreen", |c| c.island.hide_in_fullscreen)),
                 row(
                     "Over maximised windows",
@@ -111,12 +153,14 @@ pub fn pages() -> Vec<Page> {
                             Idle::Pill => "pill",
                         },
                     },
-                ),
+                ).apart(),
             ],
         },
         Page {
             title: "Appearance",
             glyph: '\u{E790}',
+            subtitle: "Theme, shape and size of the island",
+            colour: Rgba(0xC9, 0x4F, 0xE0, 0xFF),
             rows: vec![
                 row("Theme", "Colours of the island", Control::Themes),
                 row("Solid when closed", "Windows behind don't show through; music colours still do", toggle("island", "solid", |c| c.island.solid)),
@@ -130,11 +174,11 @@ pub fn pages() -> Vec<Page> {
                         get: |c| if c.island.shape == Shape::Hanging { "hanging" } else { "floating" },
                     },
                 ),
-                row("Closed width", "", slider("island", "collapsed_w", 140.0, 320.0, 2.0, "", |c| c.island.collapsed_w)),
+                row("Closed width", "", slider("island", "collapsed_w", 140.0, 320.0, 2.0, "", |c| c.island.collapsed_w)).apart(),
                 row("Closed height", "", slider("island", "collapsed_h", 26.0, 44.0, 1.0, "", |c| c.island.collapsed_h)),
                 row("Open width", "", slider("island", "expanded_w", OPEN_WIDTH_MIN, 800.0, 10.0, "", |c| c.island.expanded_w)),
                 row("Open height", "", slider("island", "expanded_h", 200.0, 400.0, 10.0, "", |c| c.island.expanded_h)),
-                row("Closed corners", "", slider("island", "radius_collapsed", 4.0, 22.0, 1.0, "", |c| c.island.radius_collapsed)),
+                row("Closed corners", "", slider("island", "radius_collapsed", 4.0, 22.0, 1.0, "", |c| c.island.radius_collapsed)).apart(),
                 row("Open corners", "", slider("island", "radius_expanded", 12.0, 40.0, 1.0, "", |c| c.island.radius_expanded)),
                 row("Gap from top", "Floating shape only", slider("island", "top_offset", 0.0, 24.0, 1.0, "", |c| c.island.top_offset)),
             ],
@@ -142,6 +186,8 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: "Behaviour",
             glyph: '\u{E916}',
+            subtitle: "How quickly the island opens and closes",
+            colour: Rgba(0xF5, 0x82, 0x2A, 0xFF),
             rows: vec![
                 row("Open after hovering", "How long the pointer rests before it opens", slider("island", "hover_delay_ms", 0.0, 1000.0, 50.0, " ms", |c| c.island.hover_delay_ms as f32)),
                 row("Close after leaving", "", slider("island", "collapse_delay_ms", 100.0, 1500.0, 50.0, " ms", |c| c.island.collapse_delay_ms as f32)),
@@ -151,6 +197,8 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: "Popups",
             glyph: '\u{E7E7}',
+            subtitle: "What drops down from the island",
+            colour: Rgba(0x7C, 0x5C, 0xF5, 0xFF),
             rows: vec![
                 row("Volume", "", toggle("popups", "volume", |c| c.popups.volume)),
                 row("Microphone mute", "", toggle("popups", "mic", |c| c.popups.mic)),
@@ -163,6 +211,8 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: "Taskbar",
             glyph: '\u{E75B}',
+            subtitle: "PixelPerch's own dock",
+            colour: Rgba(0x2F, 0x7F, 0xEA, 0xFF),
             rows: vec![
                 row(
                     "Use PixelPerch's taskbar",
@@ -181,7 +231,7 @@ pub fn pages() -> Vec<Page> {
                             BarShape::Island => "island",
                         },
                     },
-                ),
+                ).apart(),
                 row(
                     "Side",
                     "The dock sits in the middle of this edge",
@@ -202,7 +252,7 @@ pub fn pages() -> Vec<Page> {
                     "Auto-hide",
                     "Push the pointer against the edge to bring the dock back",
                     toggle("taskbar", "autohide", |c| c.taskbar.hiding() != BarHide::Off),
-                ),
+                ).apart(),
                 row(
                     "Hide the dock",
                     "With Auto-hide on",
@@ -228,7 +278,7 @@ pub fn pages() -> Vec<Page> {
                             BarMonitors::Primary => "primary",
                         },
                     },
-                ),
+                ).apart(),
                 row(
                     "Apps on each screen",
                     "With more than one screen",
@@ -242,7 +292,7 @@ pub fn pages() -> Vec<Page> {
                         },
                     },
                 ),
-                row("Unread badges", "Counts an app's new notifications on its icon", toggle("taskbar", "badges", |c| c.taskbar.badges)),
+                row("Unread badges", "Counts an app's new notifications on its icon", toggle("taskbar", "badges", |c| c.taskbar.badges)).apart(),
                 row("Search on the dock", "Opens Windows' search", toggle("taskbar", "search", |c| c.taskbar.search)),
                 row("Microphone on the dock", "Shows when it's muted or in use; a click opens its settings", toggle("taskbar", "mic", |c| c.taskbar.mic)),
                 row(
@@ -257,7 +307,7 @@ pub fn pages() -> Vec<Page> {
                 ),
                 row("Clock on the dock", "The notch already shows the time when nothing is playing", toggle("taskbar", "clock", |c| c.taskbar.clock)),
                 row("Show desktop", "A thin strip at the end of the dock", toggle("taskbar", "desktop", |c| c.taskbar.desktop)),
-                row("Icon zoom", "Icons grow under the pointer", toggle("taskbar", "zoom", |c| c.taskbar.zoom)),
+                row("Icon zoom", "Icons grow under the pointer", toggle("taskbar", "zoom", |c| c.taskbar.zoom)).apart(),
                 row(
                     "Animation speed",
                     "How fast the dock moves",
@@ -280,6 +330,8 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: "Tabs",
             glyph: '\u{E8A9}',
+            subtitle: "Which tabs the open island has, and their keys",
+            colour: Rgba(0x13, 0xAF, 0xA8, 0xFF),
             rows: PANELS
                 .iter()
                 .filter_map(|name| PanelId::from_config_name(name).map(|id| row(id.title(), panel_words(id), Control::Panel(name))))
@@ -293,7 +345,7 @@ pub fn pages() -> Vec<Page> {
                             options: SEARCH_KEYS,
                             get: |c| chosen_key(SEARCH_KEYS, c.search.key),
                         },
-                    ),
+                    ).apart(),
                     row(
                         "Screenshot key",
                         "Pick an area or a window, from any app",
@@ -305,7 +357,7 @@ pub fn pages() -> Vec<Page> {
                         },
                     ),
                     row("Copy screenshots", "Ready to paste; each one is kept in the data folder too", toggle("screenshots", "copy", |c| c.screenshots.copy)),
-                    row("Preview files with Space", "In Explorer and on the desktop; arrow keys go on, Space or Esc closes", toggle("preview", "enabled", |c| c.preview.enabled)),
+                    row("Preview files with Space", "In Explorer and on the desktop; arrow keys go on, Space or Esc closes", toggle("preview", "enabled", |c| c.preview.enabled)).apart(),
                     row("New wallpaper every day", "From the section you switch \"Daily\" on for in the Wallpapers tab", toggle("wallpapers", "daily", |c| c.wallpapers.daily)),
                     row(
                         "Temperature",
@@ -317,7 +369,7 @@ pub fn pages() -> Vec<Page> {
                             get: |c| c.widgets.units.name(),
                         },
                     ),
-                    row("Task Manager rows", "Apps listed in the Task Manager tab", slider("taskmgr", "rows", 4.0, 12.0, 1.0, "", |c| c.taskmgr.rows as f32)),
+                    row("Task Manager rows", "Apps listed in the Task Manager tab", slider("taskmgr", "rows", 4.0, 12.0, 1.0, "", |c| c.taskmgr.rows as f32)).apart(),
                     row(
                         "Task Manager order",
                         "",
@@ -334,6 +386,8 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: "Music",
             glyph: '\u{E8D6}',
+            subtitle: "Lyrics and colours while something plays",
+            colour: Rgba(0xF0, 0x48, 0x7F, 0xFF),
             rows: vec![
                 row(
                     "Synced lyrics",
@@ -346,6 +400,8 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: "Calendar",
             glyph: '\u{E787}',
+            subtitle: "Events from the calendars you use",
+            colour: Rgba(0xE8, 0x45, 0x45, 0xFF),
             rows: vec![
                 row("Your calendars", "Google Calendar, Outlook or Todoist, by their secret link", Control::Calendars),
                 row("A note before events", "On the island, 10 minutes before each one starts", toggle("calendar", "notes", |c| c.calendar.notes)),
@@ -354,6 +410,8 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: "Clipboard",
             glyph: '\u{E77F}',
+            subtitle: "What you copy, kept for later",
+            colour: Rgba(0xE3, 0x9D, 0x12, 0xFF),
             rows: vec![
                 row("Clipboard history", "Keep what you copy", toggle("clipboard", "enabled", |c| c.clipboard.enabled)),
                 row("Paste on click", "Clicking an item also pastes it where you were typing", toggle("clipboard", "paste_on_click", |c| c.clipboard.paste_on_click)),
@@ -364,12 +422,14 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: "Notifications",
             glyph: '\u{EA8F}',
+            subtitle: "Windows notifications in the island",
+            colour: Rgba(0x2E, 0xAD, 0x5B, 0xFF),
             rows: vec![
                 row("Show notifications", "Mirror Windows notifications in the island", toggle("notifications", "enabled", |c| c.notifications.enabled)),
                 row("Muted apps", "These never pop up", Control::Muted),
             ],
         },
-        Page { title: "Data & about", glyph: '\u{E946}', rows: vec![row("Data folder", "Settings and clipboard history live here", Control::DataFolder), row("Updates", "", Control::Updates)] },
+        Page { title: "Data & about", glyph: '\u{E946}', subtitle: "Where things are kept, and the version", colour: Rgba(0xA0, 0x71, 0x4F, 0xFF), rows: vec![row("Data folder", "Settings and clipboard history live here", Control::DataFolder), row("Updates", "", Control::Updates)] },
     ]
 }
 
@@ -455,6 +515,42 @@ mod tests {
         assert_eq!(toggle_panel(&cur, "taskmgr", true), ["music", "taskmgr", "clipboard"]);
         assert_eq!(toggle_panel(&cur, "music", false), ["clipboard"]);
         assert_eq!(toggle_panel(&cur, "music", true), ["music", "clipboard"]);
+    }
+
+    fn cards_of(title: &str) -> Vec<std::ops::Range<usize>> {
+        cards(&pages().into_iter().find(|p| p.title == title).expect("page").rows)
+    }
+
+    #[test]
+    fn rows_are_grouped_into_cards() {
+        assert_eq!(cards_of("General"), [0..2, 2..6, 6..7]);
+        // The theme cards stand alone; sizes and corners each have their own card.
+        assert_eq!(cards_of("Appearance"), [0..1, 1..3, 3..7, 7..10]);
+        let behaviour = cards_of("Behaviour");
+        assert_eq!((behaviour.len(), behaviour[0].clone()), (1, 0..3));
+        assert_eq!(cards_of("Data & about"), [0..1, 1..2]);
+        let tabs = cards_of("Tabs");
+        assert_eq!(tabs[0], 0..PANELS.len(), "tabs on and off share the first card");
+    }
+
+    #[test]
+    fn every_row_is_in_exactly_one_card() {
+        for page in pages() {
+            let all: Vec<usize> = cards(&page.rows).into_iter().flatten().collect();
+            assert_eq!(all, (0..page.rows.len()).collect::<Vec<_>>(), "{}", page.title);
+        }
+    }
+
+    #[test]
+    fn each_page_has_its_own_colour_and_a_subtitle() {
+        let all = pages();
+        for (i, a) in all.iter().enumerate() {
+            assert!(!a.subtitle.is_empty(), "{}", a.title);
+            assert_eq!(a.colour.3, 0xFF, "{}", a.title);
+            for b in &all[i + 1..] {
+                assert_ne!(a.colour, b.colour, "{} and {}", a.title, b.title);
+            }
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@
 use crate::calendar::feeds::{self, Check, Feed};
 use crate::config::Rgba;
 use crate::layout::RectF;
+use super::widgets::{self, Pointer, faint};
 use crate::ui::painter::{Align, Painter, TextStyle};
 
 /// Where the link is found: the name, the settings page, and the steps.
@@ -48,9 +49,9 @@ const TROUBLE: Rgba = Rgba(0xFF, 0xC4, 0x4D, 0xFF);
 const LINE_H: f32 = 20.0;
 const FEED_H: f32 = 30.0;
 /// From the row's top to the provider choice.
-const FIRST: f32 = 58.0;
+const FIRST: f32 = 62.0;
 /// The part above the list of calendars.
-const ABOVE_LIST: f32 = 236.0;
+const ABOVE_LIST: f32 = 240.0;
 
 /// What a press does here.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,33 +90,22 @@ fn state_of(f: &Feed) -> String {
     }
 }
 
-fn faint(a: u8) -> Rgba {
-    Rgba(0xFF, 0xFF, 0xFF, a)
-}
-
 /// Draws the part below the row's label; `chosen` is the provider shown.
-pub fn draw(p: &mut Painter, r: RectF, chosen: usize, hits: &mut Vec<(RectF, CalHit)>, button: &mut dyn FnMut(&mut Painter, f32, f32, &str) -> RectF) {
-    let x0 = r.x + 18.0;
-    let mut x = x0;
+pub fn draw(p: &mut Painter, ptr: &Pointer, r: RectF, chosen: usize, hits: &mut Vec<(RectF, CalHit)>) {
+    let x0 = r.x + widgets::INSET;
     let y = r.y + FIRST;
-    for (i, pr) in PROVIDERS.iter().enumerate() {
-        let s = RectF { x, y, w: 26.0 + pr.name.len() as f32 * 7.2, h: 28.0 };
-        let on = i == chosen;
-        p.round_rect(s, 14.0, faint(if on { 0x2A } else { 0x10 }));
-        let st = TextStyle { size: 12.0, weight: if on { 600 } else { 400 }, color: faint(if on { 0xFF } else { 0xA8 }), align: Align::Center, ..TextStyle::default() };
-        p.text(pr.name, s, &st);
-        hits.push((s, CalHit::Provider(i)));
-        x += s.w + 6.0;
-    }
+    let names = PROVIDERS.map(|pr| pr.name);
+    let segs = widgets::segments(p, ptr, x0, y + 14.0, &names, Some(chosen));
+    hits.extend(segs.into_iter().enumerate().map(|(i, s)| (s, CalHit::Provider(i))));
     let pr = &PROVIDERS[chosen.min(PROVIDERS.len() - 1)];
     let step = TextStyle { size: 12.0, color: faint(0xD8), ..TextStyle::default() };
     for (k, s) in pr.steps.iter().enumerate() {
         p.text(&format!("{}.  {s}", k + 1), RectF { x: x0, y: y + 40.0 + k as f32 * LINE_H, w: r.w - 36.0, h: LINE_H }, &step);
     }
     let by = y + 40.0 + 3.0 * LINE_H + 8.0;
-    let open = button(p, x0, by, &format!("Open {}", pr.name));
+    let open = widgets::button(p, ptr, x0, by, &format!("Open {}", pr.name));
     hits.push((open, CalHit::Open(chosen)));
-    let paste = button(p, open.x + open.w + 10.0, by, "Paste link");
+    let paste = widgets::button(p, ptr, open.x + open.w + 10.0, by, "Paste link");
     hits.push((paste, CalHit::Paste));
     let (said, colour) = words(&feeds::check());
     let st = TextStyle { size: 12.0, weight: if colour.is_some() { 600 } else { 400 }, color: colour.unwrap_or(faint(0x88)), ..TextStyle::default() };
@@ -129,7 +119,7 @@ pub fn draw(p: &mut Painter, r: RectF, chosen: usize, hits: &mut Vec<(RectF, Cal
         let soft = TextStyle { size: 12.0, color: faint(0x88), align: Align::Right, ..TextStyle::default() };
         p.text(&state_of(f), RectF { x: line.x + line.w * 0.5, w: line.w * 0.5 - 36.0, ..line }, &soft);
         let x = RectF { x: line.x + line.w - 28.0, w: 28.0, ..line };
-        p.icon('\u{E711}', x, 10.0, faint(0xA8));
+        widgets::cross(p, ptr, x, 10.0);
         hits.push((x, CalHit::Remove(i)));
         fy += FEED_H;
     }
@@ -146,13 +136,7 @@ mod tests {
         feeds::pretend(&["Work", "Todoist"], vec![(0, ev(0)), (0, ev(1)), (1, ev(2))]);
         crate::ui::painter::shot::take("settings-calendars", 640, height(2) as u32, |p| {
             let mut hits = Vec::new();
-            let mut button = |p: &mut Painter, x: f32, y: f32, label: &str| {
-                let b = RectF { x, y, w: 26.0 + label.len() as f32 * 6.9, h: 30.0 };
-                p.round_rect(b, 15.0, faint(0x1C));
-                p.text(label, b, &TextStyle { size: 12.0, weight: 600, color: faint(0xFF), align: Align::Center, ..TextStyle::default() });
-                b
-            };
-            draw(p, RectF { x: 0.0, y: 0.0, w: 640.0, h: height(2) }, 0, &mut hits, &mut button);
+            draw(p, &Pointer::default(), RectF { x: 0.0, y: 0.0, w: 640.0, h: height(2) }, 0, &mut hits);
         });
     }
 
