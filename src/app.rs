@@ -16,7 +16,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, HWND_TOPMOST, KillTimer, PostMessageW, RegisterWindowMessageW, SW_HIDE, SW_SHOWNOACTIVATE,
     SPI_SETDESKWALLPAPER, SW_SHOWNORMAL, SWP_NOACTIVATE, SetTimer, SetWindowPos, ShowWindow, WM_CAPTURECHANGED, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE, WM_LBUTTONDOWN,
     WM_LBUTTONUP,
-    WM_CHAR, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_HOTKEY, WM_KEYDOWN, WM_MOUSEMOVE, WM_SYSCHAR, WM_SYSKEYUP, WM_MOUSEWHEEL, WM_RBUTTONUP, WM_TIMER,
+    WM_CHAR, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_HOTKEY, WM_KEYDOWN, WM_MOUSEMOVE, WM_SYSCHAR, WM_SYSKEYUP, WM_MOUSEWHEEL, WM_MOUSEHWHEEL, WM_RBUTTONUP, WM_TIMER,
 };
 use windows::core::{HSTRING, Result, w};
 
@@ -43,7 +43,7 @@ use crate::taskbar::{self, clock};
 use crate::tools::{self, News, capture, picker::{self, Picked, Picker}};
 use crate::ui::hit::{Action, HitRegion, drag_action, drag_out, hit_test};
 use crate::ui::painter::{Painter, TextCache, TextStyle, draw_on};
-use crate::ui::tabs::{draw_tabs, draw_update};
+use crate::ui::tabs::{TAB_ROW_HEIGHT, TabWheel, draw_tabs, draw_update, step_tab};
 use crate::update::{self, Finished, Status};
 use crate::window::tray::{Tray, TrayCommand};
 use crate::window::hotkeys::{Hotkeys, JOBS, Job, Refused};
@@ -132,6 +132,8 @@ pub struct App {
     /// Something that can be dragged out is pressed (DIP point): moving
     /// 6 DIP does this.
     press: Option<(f32, f32, Action)>,
+    /// The wheel over the tabs (or sideways) going from tab to tab.
+    tab_wheel: TabWheel,
     /// The active panel follows the pointer until the button is up.
     pressed_in: bool,
     /// The first half of a character that comes in two.
@@ -280,6 +282,7 @@ impl App {
             hits: Vec::new(),
             dragging: None,
             press: None,
+            tab_wheel: TabWheel::default(),
             pressed_in: false,
             half_char: None,
             popups: PopupQueue::default(),
@@ -902,6 +905,15 @@ impl App {
         (self.active, self.stood_in) = first_tab(self.active, at(PanelId::Music), at(PanelId::Calendar), playing, self.stood_in);
     }
 
+    /// Wheel steps towards the next tab (`delta` > 0) or the one before.
+    fn turn_tabs(&mut self, delta: i32) {
+        let step = self.tab_wheel.turn(delta, unsafe { GetTickCount64() });
+        let to = step_tab(self.active, self.panels.len(), step);
+        if to != self.active {
+            self.select_tab(self.panels[to].id());
+        }
+    }
+
     fn select_tab(&mut self, id: PanelId) {
         self.stood_in = false;
         let Some(idx) = self.panels.iter().position(|p| p.id() == id) else { return };
@@ -1520,12 +1532,24 @@ impl App {
             }
             // Alt let go after Alt+Space: no menu to go into.
             WM_SYSKEYUP | WM_SYSCHAR if self.size == SizeClass::Expanded => Some(LRESULT(0)),
+            // Sideways (a tilted wheel, two fingers on a touchpad) goes from tab
+            // to tab anywhere on the island: right is the next one.
+            WM_MOUSEHWHEEL if self.size == SizeClass::Expanded => {
+                self.turn_tabs(((wparam.0 >> 16) & 0xFFFF) as i16 as i32);
+                Some(LRESULT(0))
+            }
             WM_MOUSEWHEEL if self.size == SizeClass::Expanded => {
                 let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
                 // The wheel tells where on the screen, everything else where in the window.
                 let (sx, sy) = ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
                 let s = self.monitor.scale;
-                self.panels[self.active].on_hover((sx - self.target_rect.left) as f32 / s, (sy - self.target_rect.top) as f32 / s);
+                let (x, y) = ((sx - self.target_rect.left) as f32 / s, (sy - self.target_rect.top) as f32 / s);
+                // Over the tabs it goes from tab to tab: down is the next one.
+                if y < TAB_ROW_HEIGHT {
+                    self.turn_tabs(-delta);
+                    return Some(LRESULT(0));
+                }
+                self.panels[self.active].on_hover(x, y);
                 if self.panels[self.active].on_wheel(delta) {
                     self.redraw();
                 }

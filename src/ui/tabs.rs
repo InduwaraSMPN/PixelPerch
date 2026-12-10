@@ -66,6 +66,44 @@ pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelI
     RectF { x: full.x + 16.0, y: full.y + TAB_ROW_HEIGHT + 6.0, w: full.w - 32.0, h: full.h - TAB_ROW_HEIGHT - 18.0 }
 }
 
+/// One wheel notch (Windows' WHEEL_DELTA).
+const NOTCH: i32 = 120;
+/// After a tab change the wheel rests this long: a touchpad swipe sends
+/// many small steps, and one swipe should move one tab.
+const QUIET_MS: u64 = 350;
+
+/// Turns wheel steps into tab moves, one at a time.
+#[derive(Default)]
+pub struct TabWheel {
+    acc: i32,
+    quiet_until: u64,
+}
+
+impl TabWheel {
+    /// Adds `delta` (positive: towards the next tab) at `now_ms`; returns
+    /// -1, 0 or 1 tabs to move.
+    pub fn turn(&mut self, delta: i32, now_ms: u64) -> i32 {
+        if now_ms < self.quiet_until {
+            // The rest of a swipe that has moved already keeps it resting.
+            self.quiet_until = now_ms + QUIET_MS;
+            return 0;
+        }
+        self.acc += delta;
+        if self.acc.abs() < NOTCH {
+            return 0;
+        }
+        let step = self.acc.signum();
+        self.acc = 0;
+        self.quiet_until = now_ms + QUIET_MS;
+        step
+    }
+}
+
+/// The tab `step` away from `active` among `count`, stopping at the ends.
+pub fn step_tab(active: usize, count: usize, step: i32) -> usize {
+    (active as i64 + step as i64).clamp(0, count.saturating_sub(1) as i64) as usize
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,5 +125,31 @@ mod tests {
         let (x, step) = row(full, 14);
         assert!(step > 28.0 && step < TAB_SIZE && x >= 10.0 + SIDE);
         assert_eq!(row(full, 4).1, TAB_SIZE + TAB_GAP);
+    }
+
+    #[test]
+    fn one_wheel_notch_moves_one_tab_and_stops_at_the_ends() {
+        let mut w = TabWheel::default();
+        assert_eq!(w.turn(120, 0), 1);
+        assert_eq!(step_tab(0, 5, 1), 1);
+        assert_eq!(step_tab(4, 5, 1), 4);
+        assert_eq!(step_tab(0, 5, -1), 0);
+        assert_eq!(step_tab(3, 5, -1), 2);
+    }
+
+    #[test]
+    fn a_touchpad_swipe_of_many_small_steps_moves_one_tab() {
+        let mut w = TabWheel::default();
+        let moved: i32 = (0..30).map(|i| w.turn(-25, i * 10)).sum();
+        assert_eq!(moved, -1);
+        // Once it has settled, the next swipe moves one more.
+        let later: i32 = (0..30).map(|i| w.turn(-25, 1000 + i * 10)).sum();
+        assert_eq!(later, -1);
+    }
+
+    #[test]
+    fn a_small_nudge_moves_no_tab() {
+        let mut w = TabWheel::default();
+        assert_eq!(w.turn(40, 0) + w.turn(40, 10), 0);
     }
 }
