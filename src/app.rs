@@ -1611,7 +1611,13 @@ impl App {
             // Taken away (another window came up): no button-up follows.
             WM_CAPTURECHANGED => {
                 self.pressed_in = false;
-                self.touch = None;
+                self.dragging = None;
+                self.press = None;
+                // A finger kept the island open; with it gone, close as a
+                // pointer that left would.
+                if self.touch.take().is_some() && !self.cursor_inside() {
+                    self.schedule_collapse();
+                }
                 None
             }
             WM_MOUSEMOVE if self.pressed_in => {
@@ -1678,12 +1684,18 @@ impl App {
                         let _ = ReleaseCapture();
                     }
                     let (x, y) = self.dip_from_lparam(lparam);
-                    match t.lift(x, y) {
+                    let lift = t.lift(x, y);
+                    match lift {
                         Lift::Tap => {}
                         Lift::NextTab => self.turn_tabs(WHEEL_NOTCH),
                         Lift::PreviousTab => self.turn_tabs(-WHEEL_NOTCH),
                         Lift::Close => self.collapse(),
                         Lift::Nothing => {}
+                    }
+                    // The finger held the close back; lifted off the island,
+                    // it closes as a pointer that left would.
+                    if !matches!(lift, Lift::Close) && !self.cursor_inside() {
+                        self.schedule_collapse();
                     }
                     if t.moved() {
                         self.press = None;
@@ -1691,12 +1703,14 @@ impl App {
                     }
                 }
                 if self.dragging.is_some() {
-                    unsafe {
-                        let _ = ReleaseCapture();
-                    }
+                    // Finished before letting go: that runs WM_CAPTURECHANGED
+                    // at once, which drops the drag.
                     let (x, _) = self.dip_from_lparam(lparam);
                     self.drag_to(x, true);
                     self.dragging = None;
+                    unsafe {
+                        let _ = ReleaseCapture();
+                    }
                     return Some(LRESULT(0));
                 }
                 self.press = None;

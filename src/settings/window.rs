@@ -25,7 +25,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, KillTimer, SetTimer, WM_TIMER, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClientRect,
     GetSystemMetrics, GetWindowLongPtrW, HICON, IDC_ARROW, IMAGE_ICON, IsIconic, LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO,
     SM_CXSMICON, SM_CYSMICON, RegisterClassExW, SW_RESTORE, SW_SHOWNORMAL,
-    SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WM_ACTIVATE,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WM_ACTIVATE, WM_CAPTURECHANGED,
     WM_CLOSE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
     WM_SIZE, WNDCLASSEXW, WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
 };
@@ -312,6 +312,8 @@ impl Win {
             }
             WM_LBUTTONDOWN => {
                 let at = self.dip(lparam);
+                // A finger lost on the way never lifted: start afresh.
+                self.finger = None;
                 self.view.ptr = Pointer { at: Some(at), down: true };
                 // A finger may be scrolling: its tap counts when it lifts.
                 if touch::from_finger() && !matches!(self.hit_at(at), Some(Hit::Slider(..))) {
@@ -338,13 +340,23 @@ impl Win {
                 }
             }
             WM_LBUTTONUP if self.finger.is_some() => {
+                // Taken first: letting go of the mouse sends WM_CAPTURECHANGED
+                // straight away, and that clears it.
+                let finger = self.finger.take();
                 unsafe {
                     let _ = ReleaseCapture();
                 }
                 self.view.ptr = Pointer::default();
-                match self.finger.take() {
+                match finger {
                     Some((at, _, false)) => self.on_down(at),
                     _ => self.redraw(),
+                }
+            }
+            // Taken away (Alt+Tab, a dialog): no button-up follows.
+            WM_CAPTURECHANGED => {
+                self.finger = None;
+                if self.view.drag.is_some() {
+                    self.on_drag_end();
                 }
             }
             WM_MOUSEMOVE if self.view.drag.is_some() => self.on_drag(self.dip(lparam).0),
@@ -532,12 +544,14 @@ impl Win {
     }
 
     fn on_drag_end(&mut self) {
+        // Taken before letting go, which runs WM_CAPTURECHANGED at once.
+        let drag = self.view.drag.take();
         unsafe {
             let _ = ReleaseCapture();
         }
         // A finger leaves nothing under it to light up.
         self.view.ptr = if touch::from_finger() { Pointer::default() } else { Pointer { down: false, ..self.view.ptr } };
-        let Some((i, _, v)) = self.view.drag.take() else { return };
+        let Some((i, _, v)) = drag else { return };
         if let Some((t, k, _, _, step)) = self.view.slider_of(i) {
             self.write(t, k, &slider_toml(v, step));
         }

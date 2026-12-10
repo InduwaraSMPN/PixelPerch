@@ -33,8 +33,11 @@ pub fn is_open() -> bool {
 pub fn toggle(was_open: bool) {
     if was_open {
         // The press may already have closed it.
-        if let Some(&h) = panels().first() {
-            focus(h);
+        // Esc only when the panel took the keyboard: anything else in
+        // front would get it instead.
+        if let Some(&h) = panels().first()
+            && focus(h)
+        {
             send_keys(&[VK_ESCAPE.0]);
         }
         return;
@@ -45,17 +48,18 @@ pub fn toggle(was_open: bool) {
         for _ in 0..TRIES {
             std::thread::sleep(Duration::from_millis(TRY_MS));
             if let Some(h) = pick_new(&before, &panels()) {
-                focus(h);
+                let _ = focus(h);
                 return;
             }
         }
     });
 }
 
-/// Gives `h` the keyboard. Windows lets only the app in front pass it on, so
-/// this joins that app's input for the moment it takes.
-fn focus(h: isize) {
-    let h = HWND(h as *mut _);
+/// Gives `h` the keyboard, and says whether it is now in front. Windows lets
+/// only the app in front pass it on, so this joins that app's input for the
+/// moment it takes.
+fn focus(handle: isize) -> bool {
+    let h = HWND(handle as *mut _);
     unsafe {
         let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
         let me = GetCurrentThreadId();
@@ -65,7 +69,13 @@ fn focus(h: isize) {
         if joined {
             let _ = AttachThreadInput(me, front, false);
         }
+        esc_is_safe(GetForegroundWindow().0 as isize, handle)
     }
+}
+
+/// Whether a key sent now reaches the panel and not some other window.
+fn esc_is_safe(front: isize, panel: isize) -> bool {
+    front != 0 && front == panel
 }
 
 /// The panel that has just appeared: shown now but not before.
@@ -115,5 +125,12 @@ mod tests {
         assert_eq!(pick_new(&[], &[7]), Some(7));
         assert_eq!(pick_new(&[7], &[7]), None);
         assert_eq!(pick_new(&[7], &[7, 9]), Some(9));
+    }
+
+    #[test]
+    fn esc_is_sent_only_when_the_panel_is_in_front() {
+        assert!(esc_is_safe(5, 5));
+        assert!(!esc_is_safe(3, 5), "another app in front would get the Esc");
+        assert!(!esc_is_safe(0, 5), "nothing in front");
     }
 }
