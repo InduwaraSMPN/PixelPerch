@@ -222,7 +222,9 @@ fn make_panel(id: PanelId, tx: &EventSender) -> Box<dyn Panel> {
 }
 
 fn panel_ids(cfg: &Config) -> Vec<PanelId> {
-    let order = panel_order(&cfg.panels);
+    // The dock's battery opens Windows' quick settings instead.
+    let windows_quick = cfg.taskbar.enabled && cfg.taskbar.battery == crate::config::BatteryOpens::Windows;
+    let order: Vec<PanelId> = panel_order(&cfg.panels).into_iter().filter(|id| !(windows_quick && *id == PanelId::Controls)).collect();
     if order.is_empty() { vec![PanelId::Music] } else { order }
 }
 
@@ -1787,6 +1789,20 @@ fn music_colour(live: Option<crate::config::Rgba>, on: bool, size: SizeClass) ->
 mod tests {
     use super::*;
     use crate::config::Rgba;
+
+    #[test]
+    fn windows_quick_settings_on_the_battery_takes_the_controls_tab_off_the_island() {
+        use crate::config::BatteryOpens;
+        let mut cfg = Config::default();
+        assert!(panel_ids(&cfg).contains(&PanelId::Controls));
+        cfg.taskbar.battery = BatteryOpens::Windows;
+        // With the dock off, the battery button isn't there: the tab stays.
+        assert!(panel_ids(&cfg).contains(&PanelId::Controls));
+        cfg.taskbar.enabled = true;
+        let ids = panel_ids(&cfg);
+        assert!(!ids.contains(&PanelId::Controls));
+        assert_eq!(ids.len(), panel_ids(&Config::default()).len() - 1);
+    }
 
     #[test]
     fn a_solid_closed_island_hides_what_is_behind_but_the_open_one_stays_glass() {

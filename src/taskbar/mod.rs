@@ -27,6 +27,7 @@ pub mod lens;
 pub mod numkeys;
 pub mod peek;
 mod peekbar;
+mod quick;
 pub mod pins;
 pub mod tasks;
 mod tip;
@@ -198,6 +199,8 @@ struct Host {
     mic: Option<bool>,
     /// (percent, charging) as last drawn; `None` without a battery.
     battery: Option<(u8, bool)>,
+    /// Windows' quick settings had focus as the battery was pressed.
+    quick_was_open: bool,
     /// Battery and power source notifications, on the first bar.
     power: Vec<HPOWERNOTIFY>,
     /// Running windows and pins, grouped into buttons.
@@ -401,6 +404,7 @@ impl Host {
             hover: None,
             mic: mic_muted(),
             battery: crate::controls::system::battery(),
+            quick_was_open: false,
             power: Vec::new(),
             tasks: TaskList::new(),
             front: None,
@@ -936,6 +940,7 @@ impl Host {
             WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_MBUTTONUP | WM_RBUTTONUP if self.bars[i].hiding.place() != Place::Out => {}
             WM_LBUTTONDOWN => {
                 let (x, y) = point(lp);
+                self.quick_was_open = self.bars[i].hit(x, y) == Some(BarHit::Battery) && quick::is_open();
                 self.on_press(i, x, y);
             }
             WM_MOUSEMOVE => {
@@ -967,7 +972,7 @@ impl Host {
                         self.click_task(i, g, anchor);
                     }
                     Some(BarHit::More) => self.more_menu(i),
-                    Some(h) => click(h, &self.tx, self.cfg.battery),
+                    Some(h) => click(h, &self.tx, self.cfg.battery, self.quick_was_open),
                     None => {}
                 }
             }
@@ -1029,10 +1034,7 @@ fn mic_muted() -> Option<bool> {
     crate::controls::audio::Audio::new().ok()?.mic_muted()
 }
 
-/// Windows' quick settings, shown even while its own bar is hidden.
-const QUICK_SETTINGS: &str = "ms-actioncenter:controlcenter/&showFooter=true";
-
-fn click(h: BarHit, tx: &EventSender, battery: BatteryOpens) {
+fn click(h: BarHit, tx: &EventSender, battery: BatteryOpens, quick_was_open: bool) {
     let win = VK_LWIN.0;
     match h {
         BarHit::Start => send_keys(&[win]),
@@ -1042,8 +1044,7 @@ fn click(h: BarHit, tx: &EventSender, battery: BatteryOpens) {
         BarHit::Mic => crate::controls::system::open(tray::MIC_SETTINGS),
         BarHit::Battery => match battery {
             BatteryOpens::Island => tx.send(AppEvent::OpenControls),
-            // Not Win+A: with Windows' bar hidden, that opens it unseen.
-            BatteryOpens::Windows => crate::controls::system::open(QUICK_SETTINGS),
+            BatteryOpens::Windows => quick::toggle(quick_was_open),
         },
         BarHit::Task(_) | BarHit::More | BarHit::Tray(_) | BarHit::Chevron => {}
     }
