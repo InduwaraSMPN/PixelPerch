@@ -57,6 +57,7 @@ City
 Clear
 Clear all
 Clear all?
+Clear sky
 Clear unpinned?
 Clear?
 Clicking an item also pastes it where you were typing
@@ -330,6 +331,7 @@ Open config file
 Open corners
 Open data folder
 Open height
+Open network
 Open width
 Open {}
 Opens Windows' search

@@ -104,7 +104,7 @@ fn wifi_rows(st: &ControlsState, pending: Option<&str>) -> Vec<DetailRow> {
                 (_, true, true) => tr("Connected, secured"),
                 (_, true, false) => tr("Connected"),
                 (_, false, true) => tr("Secured"),
-                (_, false, false) => tr("Open"),
+                (_, false, false) => tr("Open network"),
             };
             let button = if n.connected { tr("Disconnect") } else { tr("Connect") };
             let glyph = WIFI_BARS[usize::from(n.bars.min(4))];

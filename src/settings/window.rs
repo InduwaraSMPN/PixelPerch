@@ -1080,6 +1080,19 @@ mod tests {
     }
 
     /// Run with NP_SHOTS set to look at them.
+    /// Long and non-Latin text in the Settings window. Run alone with NP_SHOTS
+    /// set: it changes the app's language while it draws.
+    #[test]
+    #[ignore]
+    fn picture_settings_languages() {
+        use crate::i18n::{Lang, set};
+        for (lang, name) in [(Lang::Ja, "ja"), (Lang::Hi, "hi"), (Lang::De, "de"), (Lang::Ru, "ru"), (Lang::ZhCn, "zh"), (Lang::Ko, "ko")] {
+            set(lang);
+            drawn(&format!("settings-taskbar-{name}"), &view("Taskbar", Pointer::default()));
+        }
+        set(Lang::En);
+    }
+
     #[test]
     #[ignore = "pictures to look at"]
     fn picture_settings() {

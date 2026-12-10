@@ -46,7 +46,7 @@ pub enum Trouble {
 /// A WMO weather code's picture and words (in English: `tr` where shown).
 pub fn describe(code: i64) -> (Sky, &'static str) {
     match code {
-        0 => (Sky::Clear, k!("Clear")),
+        0 => (Sky::Clear, k!("Clear sky")),
         1 => (Sky::Clear, k!("Mostly clear")),
         2 => (Sky::Partly, k!("Partly cloudy")),
         3 => (Sky::Cloudy, k!("Cloudy")),

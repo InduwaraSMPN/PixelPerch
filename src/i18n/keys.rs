@@ -180,7 +180,6 @@ fn language_files_are_well_formed() {
 /// Un-ignore when the translations are done: every key has a translation
 /// in every language file.
 #[test]
-#[ignore = "until the translations are written"]
 fn every_key_is_translated_in_every_language() {
     let listed = listed_keys();
     let mut report = Vec::new();
