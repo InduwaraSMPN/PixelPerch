@@ -164,6 +164,7 @@ pub fn refresh() {
 pub fn reread() {
     if let Some(w) = state(HWND(OPEN.get() as *mut _)) {
         w.view.cfg = read_config();
+        w.retitle();
         w.redraw();
     }
 }
@@ -548,14 +549,19 @@ impl Win {
         self.write_all(table, &[(key, value)]);
     }
 
+    /// The title bar, in the current language.
+    fn retitle(&self) {
+        unsafe {
+            let _ = SetWindowTextW(self.hwnd, &HSTRING::from(tr("PixelPerch Settings")));
+        }
+    }
+
     fn write_all(&mut self, table: &str, keys: &[(&str, &str)]) {
         match super::edit::save_keys(table, keys) {
             Ok(c) => {
                 // The words change at once; the island follows when it reads the file.
                 if crate::i18n::apply(&c.general.language) {
-                    unsafe {
-                        let _ = SetWindowTextW(self.hwnd, &HSTRING::from(tr("PixelPerch Settings")));
-                    }
+                    self.retitle();
                 }
                 self.view.cfg = c;
             }
