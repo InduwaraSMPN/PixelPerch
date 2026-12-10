@@ -368,6 +368,17 @@ pub enum BarHide {
     Always,
 }
 
+/// What a click on the dock's battery opens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum BatteryOpens {
+    /// The island's quick controls.
+    #[default]
+    Island,
+    /// Windows' own quick settings.
+    Windows,
+}
+
 /// How fast the dock moves: its springs, fades and growing icons.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -438,6 +449,8 @@ pub struct TaskbarCfg {
     pub search: bool,
     /// The microphone's button; a click opens its settings.
     pub mic: bool,
+    /// What a click on the battery opens.
+    pub battery: BatteryOpens,
     /// The time and date on the dock too (the notch shows them when idle).
     pub clock: bool,
     /// Dock thickness in DIPs (32..=72): its height, or its width on a side edge.
@@ -468,6 +481,7 @@ impl Default for TaskbarCfg {
             desktop: false,
             search: true,
             mic: true,
+            battery: BatteryOpens::Island,
             clock: false,
             height: 48.0,
             gap: 8.0,
@@ -812,6 +826,12 @@ speed = \"quick\"
         assert_eq!((c.taskbar.monitors, c.taskbar.gap), (BarMonitors::Primary, 4.0));
         assert_eq!(c.taskbar.height_dip(), 72.0);
         assert_eq!(c.taskbar.pinned, Some(vec!["C:\\x.exe".to_string()]));
+    }
+
+    #[test]
+    fn the_battery_opens_the_island_unless_windows_is_chosen() {
+        assert_eq!(parse("").unwrap().taskbar.battery, BatteryOpens::Island);
+        assert_eq!(parse("[taskbar]\nbattery = \"windows\"").unwrap().taskbar.battery, BatteryOpens::Windows);
     }
 
     #[test]

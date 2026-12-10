@@ -1,7 +1,7 @@
 //! What the Settings window shows: pages of rows, each bound to one config
 //! key. Pure data plus the small maths the window needs.
 
-use crate::config::{Backdrop, BarApps, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, Config, Dodge, FollowMode, Idle, PANELS, Shape, SortBy, with_panel};
+use crate::config::{Backdrop, BarApps, BatteryOpens, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, Config, Dodge, FollowMode, Idle, PANELS, Shape, SortBy, with_panel};
 use crate::layout::{OPEN_WIDTH_MIN, SLIM_H_MAX, SLIM_H_MIN};
 use crate::panels::PanelId;
 use crate::window::hotkeys::Hotkey;
@@ -245,6 +245,16 @@ pub fn pages() -> Vec<Page> {
                 row("Unread badges", "Counts an app's new notifications on its icon", toggle("taskbar", "badges", |c| c.taskbar.badges)),
                 row("Search on the dock", "Opens Windows' search", toggle("taskbar", "search", |c| c.taskbar.search)),
                 row("Microphone on the dock", "Shows when it's muted or in use; a click opens its settings", toggle("taskbar", "mic", |c| c.taskbar.mic)),
+                row(
+                    "Battery opens",
+                    "PixelPerch's controls on the island, or Windows' quick settings",
+                    Control::Choice {
+                        table: "taskbar",
+                        key: "battery",
+                        options: &[("island", "Island"), ("windows", "Windows")],
+                        get: |c| if c.taskbar.battery == BatteryOpens::Windows { "windows" } else { "island" },
+                    },
+                ),
                 row("Clock on the dock", "The notch already shows the time when nothing is playing", toggle("taskbar", "clock", |c| c.taskbar.clock)),
                 row("Show desktop", "A thin strip at the end of the dock", toggle("taskbar", "desktop", |c| c.taskbar.desktop)),
                 row("Icon zoom", "Icons grow under the pointer", toggle("taskbar", "zoom", |c| c.taskbar.zoom)),
@@ -423,7 +433,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(keys, ["enabled", "shape", "edge", "autohide", "hide", "monitors", "apps", "badges", "search", "mic", "clock", "desktop", "zoom", "speed", "height", "icons", "gap"]);
+        assert_eq!(keys, ["enabled", "shape", "edge", "autohide", "hide", "monitors", "apps", "badges", "search", "mic", "battery", "clock", "desktop", "zoom", "speed", "height", "icons", "gap"]);
     }
 
     #[test]
