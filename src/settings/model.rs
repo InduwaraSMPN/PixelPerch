@@ -2,7 +2,7 @@
 //! key. Pure data plus the small maths the window needs.
 
 use crate::config::{Backdrop, BarApps, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, Config, Dodge, FollowMode, Idle, PANELS, Shape, SortBy, with_panel};
-use crate::layout::OPEN_WIDTH_MIN;
+use crate::layout::{OPEN_WIDTH_MIN, SLIM_H_MAX, SLIM_H_MIN};
 use crate::panels::PanelId;
 use crate::window::hotkeys::Hotkey;
 
@@ -97,6 +97,7 @@ pub fn pages() -> Vec<Page> {
                         get: |c| if c.island.dodge == Dodge::Slim { "slim" } else { "off" },
                     },
                 ),
+                row("Thin line thickness", "How thick the line is over maximised windows", slider("island", "slim_h", SLIM_H_MIN, SLIM_H_MAX, 1.0, "", |c| c.island.slim_h.clamp(SLIM_H_MIN, SLIM_H_MAX))),
                 row(
                     "When nothing is playing",
                     "What the closed island shows",
@@ -118,6 +119,7 @@ pub fn pages() -> Vec<Page> {
             glyph: '\u{E790}',
             rows: vec![
                 row("Theme", "Colours of the island", Control::Themes),
+                row("Solid when closed", "Windows behind don't show through; music colours still do", toggle("island", "solid", |c| c.island.solid)),
                 row(
                     "Shape",
                     "Hanging joins the top edge like a laptop notch",

@@ -139,6 +139,9 @@ pub struct IslandCfg {
     pub idle: Idle,
     pub slim_w: f32,
     pub slim_h: f32,
+    /// The closed island in its theme's colour, solid: what is behind it
+    /// doesn't show through (the music's colour still does).
+    pub solid: bool,
 }
 
 impl Default for IslandCfg {
@@ -159,6 +162,7 @@ impl Default for IslandCfg {
             idle: Idle::Clock,
             slim_w: 120.0,
             slim_h: 6.0,
+            solid: false,
         }
     }
 }

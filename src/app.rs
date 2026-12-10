@@ -109,6 +109,8 @@ pub struct App {
     visual: IslandVisual,
     /// The music's colour the island is tinted with, while it plays.
     tinted: Option<crate::config::Rgba>,
+    /// Whether the island is solid now (see `solid_closed`).
+    solid_now: bool,
     text: TextCache,
     monitor: MonitorInfo,
     monitor_count: usize,
@@ -265,6 +267,7 @@ impl App {
             dev,
             visual,
             tinted: None,
+            solid_now: false,
             text: TextCache::default(),
             monitor,
             monitor_count: monitors::enumerate().len(),
@@ -1094,10 +1097,11 @@ impl App {
     /// while it plays (with that option on).
     fn island_theme(&self) -> crate::config::Theme {
         let theme = self.cfg.current.active_theme().clone();
-        match self.tinted {
+        let theme = match self.tinted {
             Some(c) => crate::config::Theme { tint: crate::render::music_tint(theme.tint, c), ..theme },
             None => theme,
-        }
+        };
+        if self.solid_now { solid_of(theme) } else { theme }
     }
 
     fn set_island_theme(&mut self) {
@@ -1109,8 +1113,10 @@ impl App {
     /// Tints the island with the playing music's colour, or stops.
     fn follow_music_colour(&mut self, live: Option<crate::config::Rgba>) {
         let want = music_colour(live, self.cfg.current.music.tint, self.size);
-        if want != self.tinted {
+        let solid = solid_closed(self.cfg.current.island.solid, self.size);
+        if want != self.tinted || solid != self.solid_now {
             self.tinted = want;
+            self.solid_now = solid;
             self.set_island_theme();
         }
     }
@@ -1762,6 +1768,17 @@ fn controls_action(notch_can: bool) -> ControlsAction {
 
 /// The music's colour the island takes (`[music] tint`): closed only, so
 /// the open island's text stays easy to read whatever the colour.
+/// Whether the island is solid: asked for, and closed (open, it stays glass).
+fn solid_closed(on: bool, size: SizeClass) -> bool {
+    on && size != SizeClass::Expanded
+}
+
+/// `theme` with its tint as one solid colour.
+fn solid_of(theme: crate::config::Theme) -> crate::config::Theme {
+    let crate::config::Rgba(r, g, b, _) = theme.tint;
+    crate::config::Theme { backdrop: crate::config::Backdrop::Solid, tint: crate::config::Rgba(r, g, b, 0xFF), ..theme }
+}
+
 fn music_colour(live: Option<crate::config::Rgba>, on: bool, size: SizeClass) -> Option<crate::config::Rgba> {
     live.filter(|_| on && size != SizeClass::Expanded)
 }
@@ -1770,6 +1787,20 @@ fn music_colour(live: Option<crate::config::Rgba>, on: bool, size: SizeClass) ->
 mod tests {
     use super::*;
     use crate::config::Rgba;
+
+    #[test]
+    fn a_solid_closed_island_hides_what_is_behind_but_the_open_one_stays_glass() {
+        use crate::config::{Backdrop, Rgba, Theme};
+        for size in [SizeClass::Slim, SizeClass::Idle, SizeClass::Collapsed] {
+            assert!(solid_closed(true, size));
+            assert!(!solid_closed(false, size));
+        }
+        assert!(!solid_closed(true, SizeClass::Expanded));
+        let glass = Theme { tint: Rgba(0x20, 0x30, 0x40, 0x80), ..Theme::default() };
+        let s = solid_of(glass.clone());
+        assert_eq!((s.backdrop, s.tint), (Backdrop::Solid, Rgba(0x20, 0x30, 0x40, 0xFF)));
+        assert_eq!(s.text, glass.text);
+    }
 
     #[test]
     fn the_music_colour_is_on_the_closed_island_only() {
