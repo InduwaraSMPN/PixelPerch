@@ -39,6 +39,7 @@ use crate::log;
 use crate::render::device::RenderDevice;
 use crate::update::Status;
 use crate::ui::painter::{Align, Painter, TextCache, TextStyle, draw_on};
+use crate::ui::touch;
 
 const CLASS: PCWSTR = w!("PixelPerchSettings");
 const START_W: f32 = 940.0;
@@ -96,6 +97,8 @@ struct Win {
     scroll: f32,
     /// Slider being dragged: (row index, track, value shown).
     drag: Option<(usize, RectF, f32)>,
+    /// A finger down: where, its last height, and whether it has dragged.
+    finger: Option<((f32, f32), f32, bool)>,
     /// Whose steps "Your calendars" shows.
     provider: usize,
     scale: f32,
@@ -257,6 +260,7 @@ impl Win {
             hits: Vec::new(),
             scroll: 0.0,
             drag: None,
+            finger: None,
             provider: 0,
             scale,
             size: (0.0, 0.0),
@@ -280,7 +284,38 @@ impl Win {
                 self.redraw();
                 return None;
             }
-            WM_LBUTTONDOWN => self.on_down(self.dip(lparam)),
+            WM_LBUTTONDOWN => {
+                let at = self.dip(lparam);
+                // A finger may be scrolling: its tap counts when it lifts.
+                if touch::from_finger() && !matches!(self.hit_at(at), Some(Hit::Slider(..))) {
+                    self.finger = Some((at, at.1, false));
+                    unsafe {
+                        SetCapture(self.hwnd);
+                    }
+                } else {
+                    self.on_down(at);
+                }
+            }
+            WM_MOUSEMOVE if self.finger.is_some() => {
+                let (x, y) = self.dip(lparam);
+                if let Some(((sx, sy), last, moved)) = self.finger.as_mut() {
+                    *moved = *moved || touch::is_drag(x - *sx, y - *sy);
+                    if *moved {
+                        // The page follows the finger.
+                        self.scroll -= y - *last;
+                        *last = y;
+                        self.redraw();
+                    }
+                }
+            }
+            WM_LBUTTONUP if self.finger.is_some() => {
+                unsafe {
+                    let _ = ReleaseCapture();
+                }
+                if let Some((at, _, false)) = self.finger.take() {
+                    self.on_down(at);
+                }
+            }
             WM_MOUSEMOVE if self.drag.is_some() => self.on_drag(self.dip(lparam).0),
             WM_LBUTTONUP if self.drag.is_some() => self.on_drag_end(),
             WM_MOUSEWHEEL => {
@@ -543,8 +578,13 @@ impl Win {
         }
     }
 
+    /// What is under (`x`, `y`): the topmost hit.
+    fn hit_at(&self, (x, y): (f32, f32)) -> Option<Hit> {
+        self.hits.iter().rev().find(|(r, _)| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h).map(|(_, h)| h.clone())
+    }
+
     fn on_down(&mut self, (x, y): (f32, f32)) {
-        let Some((_, hit)) = self.hits.iter().rev().find(|(r, _)| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h).cloned() else {
+        let Some(hit) = self.hit_at((x, y)) else {
             return;
         };
         match hit {

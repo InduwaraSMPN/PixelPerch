@@ -44,6 +44,7 @@ use crate::tools::{self, News, capture, picker::{self, Picked, Picker}};
 use crate::ui::hit::{Action, HitRegion, drag_action, drag_out, hit_test};
 use crate::ui::painter::{Painter, TextCache, TextStyle, draw_on};
 use crate::ui::tabs::{TAB_ROW_HEIGHT, TabWheel, draw_tabs, draw_update, step_tab};
+use crate::ui::touch::{self, Lift, TouchDrag};
 use crate::update::{self, Finished, Status};
 use crate::window::tray::{Tray, TrayCommand};
 use crate::window::hotkeys::{Hotkeys, JOBS, Job, Refused};
@@ -95,6 +96,8 @@ const WM_POWERBROADCAST: u32 = 0x0218;
 const POLL_MS: u32 = 100;
 /// From Win32_UI_Controls; defined here to avoid pulling in that whole feature.
 const WM_MOUSELEAVE: u32 = 0x02A3;
+/// One wheel notch: a finger's swipe turns the tabs by this much.
+const WHEEL_NOTCH: i32 = 120;
 /// Content fades: out fast when closing, in once the shape has mostly grown.
 const FADE_OUT_MS: i64 = 90;
 const FADE_IN_MS: i64 = 160;
@@ -136,6 +139,8 @@ pub struct App {
     press: Option<(f32, f32, Action)>,
     /// The wheel over the tabs (or sideways) going from tab to tab.
     tab_wheel: TabWheel,
+    /// A finger on the open island, from touch-down to lift.
+    touch: Option<TouchDrag>,
     /// The active panel follows the pointer until the button is up.
     pressed_in: bool,
     /// The first half of a character that comes in two.
@@ -288,6 +293,7 @@ impl App {
             dragging: None,
             press: None,
             tab_wheel: TabWheel::default(),
+            touch: None,
             pressed_in: false,
             half_char: None,
             popups: PopupQueue::default(),
@@ -1450,6 +1456,15 @@ impl App {
                     self.pressed_in = true;
                     self.redraw();
                 }
+                self.touch = None;
+                // A finger may swipe or scroll: it doesn't drag items out.
+                if self.size == SizeClass::Expanded && self.dragging.is_none() && !self.pressed_in && touch::from_finger() {
+                    self.press = None;
+                    self.touch = Some(TouchDrag::new(x, y, y < TAB_ROW_HEIGHT));
+                    unsafe {
+                        SetCapture(self.hwnd());
+                    }
+                }
                 Some(LRESULT(0))
             }
             WM_CLIPBOARDUPDATE => {
@@ -1563,6 +1578,22 @@ impl App {
                 }
                 Some(LRESULT(0))
             }
+            WM_MOUSEMOVE if self.touch.is_some() => {
+                // A finger still down keeps the island open.
+                self.collapse_pending = false;
+                unsafe {
+                    let _ = KillTimer(Some(self.hwnd()), TIMER_COLLAPSE);
+                }
+                let (x, y) = self.dip_from_lparam(lparam);
+                let notches = self.touch.as_mut().map_or(0, |t| t.move_to(x, y));
+                if notches != 0 && y >= TAB_ROW_HEIGHT {
+                    self.panels[self.active].on_hover(x, y);
+                    if self.panels[self.active].on_wheel(notches) {
+                        self.redraw();
+                    }
+                }
+                Some(LRESULT(0))
+            }
             WM_MOUSEMOVE if self.press.is_some() => {
                 let (x, y) = self.dip_from_lparam(lparam);
                 if let Some((_, _, a)) = self.press.take_if(|(px, py, _)| (x - *px).hypot(y - *py) >= DRAG_START_DIP) {
@@ -1573,6 +1604,7 @@ impl App {
             // Taken away (another window came up): no button-up follows.
             WM_CAPTURECHANGED => {
                 self.pressed_in = false;
+                self.touch = None;
                 None
             }
             WM_MOUSEMOVE if self.pressed_in => {
@@ -1634,6 +1666,23 @@ impl App {
                 Some(LRESULT(1))
             }
             WM_LBUTTONUP => {
+                if let Some(t) = self.touch.take() {
+                    unsafe {
+                        let _ = ReleaseCapture();
+                    }
+                    let (x, y) = self.dip_from_lparam(lparam);
+                    match t.lift(x, y) {
+                        Lift::Tap => {}
+                        Lift::NextTab => self.turn_tabs(WHEEL_NOTCH),
+                        Lift::PreviousTab => self.turn_tabs(-WHEEL_NOTCH),
+                        Lift::Close => self.collapse(),
+                        Lift::Nothing => {}
+                    }
+                    if t.moved() {
+                        self.press = None;
+                        return Some(LRESULT(0));
+                    }
+                }
                 if self.dragging.is_some() {
                     unsafe {
                         let _ = ReleaseCapture();
