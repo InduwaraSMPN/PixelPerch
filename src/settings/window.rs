@@ -25,7 +25,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, KillTimer, SetTimer, WM_TIMER, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClientRect,
     GetSystemMetrics, GetWindowLongPtrW, HICON, IDC_ARROW, IMAGE_ICON, IsIconic, LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO,
     SM_CXSMICON, SM_CYSMICON, RegisterClassExW, SW_RESTORE, SW_SHOWNORMAL,
-    SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_ACTIVATE,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WM_ACTIVATE,
     WM_CLOSE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
     WM_SIZE, WNDCLASSEXW, WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
 };
@@ -34,9 +34,10 @@ use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 use super::calendars::{self, CalHit, PROVIDERS};
 use super::edit::{toml_array, toml_string};
 use crate::calendar::feeds::{self, Check};
-use super::model::{Control, Page, Row, cards, pages, slider_toml, slider_value, toggle_panel};
+use super::model::{Control, Page, Row, cards, chosen_language, languages, pages, slider_toml, slider_value, toggle_panel};
 use super::widgets::{self, INSET, Look, Pointer, R_CARD, R_CONTROL, WHITE, faint, lit};
 use crate::config::{self, Config, Rgba, Theme};
+use crate::i18n::{tr, trf};
 use crate::layout::RectF;
 use crate::log;
 use crate::render::device::RenderDevice;
@@ -85,6 +86,7 @@ enum Hit {
     Nav(usize),
     Toggle(&'static str, &'static str, bool),
     Choice(&'static str, &'static str, &'static str),
+    Language(&'static str),
     Slider(usize, RectF),
     Panel(&'static str, bool),
     Theme(String),
@@ -187,7 +189,7 @@ fn create(dev: &RenderDevice) -> Result<()> {
         let hwnd = CreateWindowExW(
             WS_EX_NOREDIRECTIONBITMAP,
             CLASS,
-            w!("PixelPerch Settings"),
+            &HSTRING::from(tr("PixelPerch Settings")),
             WS_OVERLAPPEDWINDOW,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -481,6 +483,7 @@ impl Win {
                 self.write_all("", &[("panels", &toml_array(&list)), ("panels_version", &config::PANELS_VERSION.to_string())]);
             }
             Hit::Theme(name) => self.write("", "theme", &toml_string(&name)),
+            Hit::Language(code) => self.write("general", "language", &toml_string(code)),
             Hit::Unmute(app) => {
                 let list: Vec<String> = self.view.cfg.notifications.muted_apps.iter().filter(|a| **a != app).cloned().collect();
                 self.write("notifications", "muted_apps", &toml_array(&list));
@@ -547,7 +550,15 @@ impl Win {
 
     fn write_all(&mut self, table: &str, keys: &[(&str, &str)]) {
         match super::edit::save_keys(table, keys) {
-            Ok(c) => self.view.cfg = c,
+            Ok(c) => {
+                // The words change at once; the island follows when it reads the file.
+                if crate::i18n::apply(&c.general.language) {
+                    unsafe {
+                        let _ = SetWindowTextW(self.hwnd, &HSTRING::from(tr("PixelPerch Settings")));
+                    }
+                }
+                self.view.cfg = c;
+            }
             Err(e) => log::debug(&format!("settings: {e}")),
         }
     }
@@ -587,7 +598,7 @@ impl View {
         }
         widgets::tile(p, RectF { x: r.x + 5.0, y: r.y + (r.h - TILE) / 2.0, w: TILE, h: TILE }, page.colour, page.glyph);
         let st = TextStyle { size: 13.0, weight: if on { 600 } else { 400 }, color: if on { WHITE } else { faint(0xD0) }, ..TextStyle::default() };
-        p.text(page.title, RectF { x: r.x + 40.0, w: r.w - 46.0, ..r }, &st);
+        p.text(tr(page.title), RectF { x: r.x + 40.0, w: r.w - 46.0, ..r }, &st);
     }
 
     fn row_height(&self, r: &Row) -> f32 {
@@ -599,9 +610,10 @@ impl View {
         (self.size.0 - SIDEBAR_W - 2.0 * PAD).min(CONTENT_MAX_W)
     }
 
-    /// The preview's height and the gap under it, on the page that has one.
+    /// The preview's height and the gap under it, on the page that has one
+    /// (the one with the themes).
     fn preview_room(page: &Page) -> f32 {
-        if page.title == "Appearance" { PREVIEW_H + CARD_GAP } else { 0.0 }
+        if page.rows.iter().any(|r| matches!(r.control, Control::Themes)) { PREVIEW_H + CARD_GAP } else { 0.0 }
     }
 
     /// How tall each row of the page is.
@@ -672,7 +684,7 @@ impl View {
         let open = RectF { w: isl.expanded_w * k, h: isl.expanded_h * k, x: r.x + r.w * 0.72 - isl.expanded_w * k / 2.0, y: r.y + 12.0 };
         p.round_rect(open, isl.radius_expanded * k, fill);
         let st = TextStyle { size: 11.0, align: Align::Center, ..TextStyle::default() };
-        p.text("Music · Tasks · Clipboard", RectF { y: open.y + 8.0, h: 16.0, ..open }, &TextStyle { color: theme.text, ..st });
+        p.text(&format!("{} · {} · {}", tr("Music"), tr("Tasks"), tr("Clipboard")), RectF { y: open.y + 8.0, h: 16.0, ..open }, &TextStyle { color: theme.text, ..st });
         p.progress(RectF { x: open.x + 16.0, y: open.y + open.h - 22.0, w: open.w - 32.0, h: 4.0 }, 0.4, theme.accent);
     }
 
@@ -720,6 +732,7 @@ impl View {
             Control::Muted => self.draw_muted(p, r, hits),
             Control::DataFolder => draw_data(p, &self.ptr, r, hits),
             Control::Updates => draw_updates(p, &self.ptr, r, &crate::update::status(), hits),
+            Control::Language => self.draw_languages(p, r, hits),
             Control::Calendars => {
                 let mut cal = Vec::new();
                 calendars::draw(p, &self.ptr, r, self.provider, &mut cal);
@@ -735,10 +748,10 @@ impl View {
         let has_desc = !row.desc.is_empty();
         let top = if row.control.is_block() || has_desc { r.y + 12.0 } else { r.y + (r.h - 20.0) / 2.0 };
         let label = TextStyle { size: 13.5, weight: 600, color: WHITE, ..TextStyle::default() };
-        p.text(row.label, RectF { x: r.x + INSET, y: top, w, h: 20.0 }, &label);
+        p.text(tr(row.label), RectF { x: r.x + INSET, y: top, w, h: 20.0 }, &label);
         if has_desc {
             let d = TextStyle { size: 11.5, color: faint(0x96), ..TextStyle::default() };
-            p.text(row.desc, RectF { x: r.x + INSET, y: top + 21.0, w, h: 18.0 }, &d);
+            p.text(tr(row.desc), RectF { x: r.x + INSET, y: top + 21.0, w, h: 18.0 }, &d);
         }
     }
 
@@ -778,11 +791,27 @@ impl View {
             p.round_rect(RectF { x: card.x + 14.0, y: card.y + 14.0, w: 44.0, h: 10.0 }, 5.0, Rgba(t.text.0, t.text.1, t.text.2, 0xE0));
             p.circle(card.x + card.w - 18.0, card.y + 19.0, 5.0, t.accent);
             let st = TextStyle { size: 12.0, weight: 600, color: t.text, ..TextStyle::default() };
-            p.text(&capitalise(name), RectF { x: card.x + 14.0, y: card.y + 34.0, w: card.w - 20.0, h: 18.0 }, &st);
+            p.text(&theme_name(name), RectF { x: card.x + 14.0, y: card.y + 34.0, w: card.w - 20.0, h: 18.0 }, &st);
             if look == Look::Pressed {
                 p.round_rect(card, R_CARD - 1.0, Rgba(0, 0, 0, 0x30));
             }
             hits.push((card, Hit::Theme(name.to_string())));
+        }
+    }
+
+    /// Every language as a chip; "Same as Windows" says which one that is.
+    fn draw_languages(&self, p: &mut Painter, r: RectF, hits: &mut Vec<(RectF, Hit)>) {
+        let in_row = languages_in_row(r.w);
+        // The chips share the card's width.
+        let w = (r.w - 2.0 * INSET - (in_row - 1) as f32 * LANG_GAP) / in_row as f32;
+        let chosen = chosen_language(&self.cfg.general.language);
+        for (i, (code, name)) in languages().into_iter().enumerate() {
+            let x = r.x + INSET + (i % in_row) as f32 * (w + LANG_GAP);
+            let chip = RectF { x, y: r.y + LANG_TOP + (i / in_row) as f32 * LANG_STEP, w, h: LANG_H };
+            let system = code == crate::i18n::SYSTEM;
+            let sub = system.then(|| crate::i18n::windows_lang().native_name());
+            widgets::chip(p, &self.ptr, chip, if system { tr(name) } else { name }, sub, code == chosen);
+            hits.push((chip, Hit::Language(code)));
         }
     }
 
@@ -791,7 +820,7 @@ impl View {
         let y = r.y + 58.0;
         if muted.is_empty() {
             let st = TextStyle { size: 12.0, color: faint(0x80), ..TextStyle::default() };
-            p.text("None. Use the bell-off button on a notification to mute its app.", RectF { x: r.x + INSET, y, w: r.w - 2.0 * INSET, h: 20.0 }, &st);
+            p.text(tr("None. Use the bell-off button on a notification to mute its app."), RectF { x: r.x + INSET, y, w: r.w - 2.0 * INSET, h: 20.0 }, &st);
             return;
         }
         let st = TextStyle { size: 12.0, color: WHITE, ..TextStyle::default() };
@@ -825,15 +854,15 @@ fn draw_brand(p: &mut Painter) {
     let title = TextStyle { size: 17.0, weight: 700, color: WHITE, ..TextStyle::default() };
     p.text("PixelPerch", RectF { x: 66.0, y: 24.0, w: 150.0, h: 24.0 }, &title);
     let sub = TextStyle { size: 11.5, color: faint(0x88), ..TextStyle::default() };
-    p.text("Settings", RectF { x: 66.0, y: 45.0, w: 150.0, h: 16.0 }, &sub);
+    p.text(tr("Settings"), RectF { x: 66.0, y: 45.0, w: 150.0, h: 16.0 }, &sub);
 }
 
 /// The page's title, large, with its one line under it.
 fn draw_head(p: &mut Painter, page: &Page, x: f32, w: f32) {
     let title = TextStyle { size: 28.0, weight: 700, color: WHITE, ..TextStyle::default() };
-    p.text(page.title, RectF { x, y: TITLE_Y, w, h: 38.0 }, &title);
+    p.text(tr(page.title), RectF { x, y: TITLE_Y, w, h: 38.0 }, &title);
     let sub = TextStyle { size: 13.0, color: faint(0x9A), ..TextStyle::default() };
-    p.text(page.subtitle, RectF { x, y: SUBTITLE_Y, w, h: 20.0 }, &sub);
+    p.text(tr(page.subtitle), RectF { x, y: SUBTITLE_Y, w, h: 20.0 }, &sub);
 }
 
 /// A row: without a description, and with one.
@@ -849,6 +878,23 @@ const SWATCH_W: f32 = 104.0;
 const SWATCH_GAP: f32 = 14.0;
 const SWATCH_STEP: f32 = 76.0;
 
+/// Language chips: from the row's top to the first, their least width and
+/// their height, and the step from one line of them to the next.
+const LANG_TOP: f32 = 60.0;
+const LANG_W: f32 = 130.0;
+const LANG_H: f32 = 42.0;
+const LANG_GAP: f32 = 10.0;
+const LANG_STEP: f32 = LANG_H + LANG_GAP;
+
+fn languages_in_row(w: f32) -> usize {
+    ((w - 2.0 * INSET + LANG_GAP) / (LANG_W + LANG_GAP)).max(1.0) as usize
+}
+
+/// The language row's height in a card this wide.
+fn language_height(w: f32) -> f32 {
+    LANG_TOP + languages().len().div_ceil(languages_in_row(w)) as f32 * LANG_STEP - LANG_GAP + 20.0
+}
+
 /// How many fit side by side in a row this wide.
 fn themes_in_row(w: f32) -> usize {
     ((w - 2.0 * INSET + SWATCH_GAP) / (SWATCH_W + SWATCH_GAP)).max(1.0) as usize
@@ -861,14 +907,15 @@ fn row_height(r: &Row, w: f32, themes: usize) -> f32 {
         Control::DataFolder => 150.0,
         Control::Updates => 112.0,
         Control::Calendars => calendars::height(feeds::feeds().len()),
+        Control::Language => language_height(w),
         _ if r.desc.is_empty() => ROW_H,
         _ => ROW_DESC_H,
     }
 }
 
-/// The words of a choice's options.
+/// The words of a choice's options, in the current language.
 fn labels(options: &[(&'static str, &'static str)]) -> Vec<&'static str> {
-    options.iter().map(|(_, l)| *l).collect()
+    options.iter().map(|(_, l)| tr(l)).collect()
 }
 
 /// With Windows' transparency off there is no acrylic: paint a deep
@@ -889,10 +936,10 @@ fn draw_data(p: &mut Painter, ptr: &Pointer, r: RectF, hits: &mut Vec<(RectF, Hi
     let mono = TextStyle { size: 12.0, color: faint(0xD8), mono: true, ..TextStyle::default() };
     let dir = config::data_dir();
     p.text(&dir.to_string_lossy(), RectF { x: r.x + INSET, y: r.y + 58.0, w: r.w - 2.0 * INSET, h: 18.0 }, &mono);
-    draw_buttons(p, ptr, r.x + INSET, r.y + 86.0, [("Open data folder", Hit::OpenData), ("Open config file", Hit::OpenConfig)], hits);
-    let ident = if crate::notifications::listener::has_package_identity() { "set up" } else { "not set up yet: see the Notifications tab" };
+    draw_buttons(p, ptr, r.x + INSET, r.y + 86.0, [(tr("Open data folder"), Hit::OpenData), (tr("Open config file"), Hit::OpenConfig)], hits);
+    let ident = if crate::notifications::listener::has_package_identity() { tr("Notifications: set up") } else { tr("Notifications: not set up yet: see the Notifications tab") };
     let st = TextStyle { size: 11.5, color: faint(0x88), ..TextStyle::default() };
-    p.text(&format!("Notifications: {ident}"), RectF { x: r.x + INSET, y: r.y + 124.0, w: r.w - 2.0 * INSET, h: 18.0 }, &st);
+    p.text(ident, RectF { x: r.x + INSET, y: r.y + 124.0, w: r.w - 2.0 * INSET, h: 18.0 }, &st);
 }
 
 fn draw_buttons<const N: usize>(p: &mut Painter, ptr: &Pointer, mut x: f32, y: f32, all: [(&str, Hit); N], hits: &mut Vec<(RectF, Hit)>) {
@@ -903,25 +950,48 @@ fn draw_buttons<const N: usize>(p: &mut Painter, ptr: &Pointer, mut x: f32, y: f
     }
 }
 
-/// Where things stand, and what the button is for.
-fn update_words(s: &Status) -> (String, &'static str, Hit) {
-    let check = |words: &str| (words.to_string(), "Check for updates", Hit::CheckUpdate);
+/// Where things stand (if there is anything to say), and what the button is for.
+fn update_words(s: &Status) -> (Option<String>, &'static str, Hit) {
+    let check = |words: &str| ((!words.is_empty()).then(|| words.to_string()), tr("Check for updates"), Hit::CheckUpdate);
     match s {
-        Status::Unknown if crate::store::STORE => check(" · Updates come from the Microsoft Store"),
+        Status::Unknown if crate::store::STORE => check(tr("Updates come from the Microsoft Store")),
         Status::Unknown => check(""),
-        Status::Looking => check(" · Looking…"),
-        Status::Latest => check(" · This is the newest"),
-        Status::Trouble => check(" · GitHub couldn't be asked"),
-        Status::Ready(o) => (format!(" · {} is ready", o.version), "Install and restart", Hit::InstallUpdate),
+        Status::Looking => check(tr("Looking…")),
+        Status::Latest => check(tr("This is the newest")),
+        Status::Trouble => check(tr("GitHub couldn't be asked")),
+        Status::Ready(o) => (Some(trf("{} is ready", &[&o.version])), tr("Install and restart"), Hit::InstallUpdate),
     }
 }
 
 fn draw_updates(p: &mut Painter, ptr: &Pointer, r: RectF, status: &Status, hits: &mut Vec<(RectF, Hit)>) {
     let (words, label, hit) = update_words(status);
     let st = TextStyle { size: 12.0, color: faint(0xD8), ..TextStyle::default() };
-    let line = format!("Version {}{words}", env!("CARGO_PKG_VERSION"));
+    let version = trf("Version {}", &[&env!("CARGO_PKG_VERSION")]);
+    let line = match words {
+        Some(w) => format!("{version} · {w}"),
+        None => version,
+    };
     p.text(&line, RectF { x: r.x + INSET, y: r.y + 40.0, w: r.w - 2.0 * INSET, h: 18.0 }, &st);
-    draw_buttons(p, ptr, r.x + INSET, r.y + 68.0, [(label, hit), ("Project page", Hit::Project)], hits);
+    draw_buttons(p, ptr, r.x + INSET, r.y + 68.0, [(label, hit), (tr("Project page"), Hit::Project)], hits);
+}
+
+/// What a theme card says: the built-in ones in the current language,
+/// one of the user's own as it is named.
+fn theme_name(name: &str) -> String {
+    let builtin = match name {
+        config::WALLPAPER_THEME => k!("Wallpaper"),
+        "glass" => k!("Glass"),
+        "black" => k!("Black"),
+        "graphite" => k!("Graphite"),
+        "light" => k!("Light"),
+        "ocean" => k!("Ocean"),
+        "forest" => k!("Forest"),
+        "sunset" => k!("Sunset"),
+        "rose" => k!("Rose"),
+        "violet" => k!("Violet"),
+        _ => return capitalise(name),
+    };
+    tr(builtin).to_string()
 }
 
 fn capitalise(s: &str) -> String {
@@ -1009,6 +1079,10 @@ mod tests {
     fn picture_settings() {
         let at = |x: f32, y: f32| Pointer { at: Some((x, y)), down: false };
         drawn("settings-general", &view("General", at(600.0, 140.0)));
+        let mut language = view("General", at(560.0, 560.0));
+        language.scroll = f32::MAX;
+        language.clamp_scroll();
+        drawn("settings-language", &language);
         drawn("settings-appearance", &view("Appearance", at(120.0, 98.0)));
         drawn("settings-taskbar", &view("Taskbar", Pointer { at: Some((697.0, 282.0)), down: true }));
         drawn("settings-tabs", &view("Tabs", at(780.0, 190.0)));

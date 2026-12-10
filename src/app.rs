@@ -1130,6 +1130,8 @@ impl App {
     }
 
     fn apply_config(&mut self) {
+        // Settings may have switched it already; the words are drawn again below.
+        crate::i18n::apply(&self.cfg.current.general.language);
         self.set_island_theme();
         crate::calendar::feeds::set_notes(self.cfg.current.calendar.notes);
         let cfg = &self.cfg.current;
@@ -1151,6 +1153,7 @@ impl App {
         self.refresh_monitor();
         self.apply_visibility();
         self.update_sources();
+        self.redraw();
     }
 
     fn set_paused(&mut self, paused: bool) {

@@ -3,6 +3,7 @@
 
 use crate::calendar::feeds::{self, Check, Feed};
 use crate::config::Rgba;
+use crate::i18n::{tr, trf};
 use crate::layout::RectF;
 use super::widgets::{self, Pointer, faint};
 use crate::ui::painter::{Align, Painter, TextStyle};
@@ -19,27 +20,27 @@ pub const PROVIDERS: [Provider; 3] = [
         name: "Google",
         page: "https://calendar.google.com/calendar/r/settings",
         steps: [
-            "Open Google Calendar's settings with the button below.",
-            "On the left, under \u{201C}Settings for my calendars\u{201D}, pick a calendar.",
-            "Copy \u{201C}Secret address in iCal format\u{201D}, then press Paste link.",
+            k!("Open Google Calendar's settings with the button below."),
+            k!("On the left, under \u{201C}Settings for my calendars\u{201D}, pick a calendar."),
+            k!("Copy \u{201C}Secret address in iCal format\u{201D}, then press Paste link."),
         ],
     },
     Provider {
         name: "Outlook",
         page: "https://outlook.live.com/calendar/0/options/calendar/SharedCalendars",
         steps: [
-            "Open Outlook's shared calendar settings with the button below.",
-            "Under \u{201C}Publish a calendar\u{201D}, pick a calendar and \u{201C}Can view all details\u{201D}, then Publish.",
-            "Copy the ICS link, then press Paste link.",
+            k!("Open Outlook's shared calendar settings with the button below."),
+            k!("Under \u{201C}Publish a calendar\u{201D}, pick a calendar and \u{201C}Can view all details\u{201D}, then Publish."),
+            k!("Copy the ICS link, then press Paste link."),
         ],
     },
     Provider {
         name: "Todoist",
         page: "https://app.todoist.com/app/settings/integrations",
         steps: [
-            "Open Todoist's integration settings with the button below.",
-            "Find \u{201C}Calendar Subscription URL\u{201D} (or a project's \u{201C}Project calendar feed\u{201D}).",
-            "Copy the link, then press Paste link.",
+            k!("Open Todoist's integration settings with the button below."),
+            k!("Find \u{201C}Calendar Subscription URL\u{201D} (or a project's \u{201C}Project calendar feed\u{201D})."),
+            k!("Copy the link, then press Paste link."),
         ],
     },
 ];
@@ -70,23 +71,23 @@ pub fn height(feeds: usize) -> f32 {
 /// What the last link added came to, and in what colour.
 pub fn words(c: &Check) -> (String, Option<Rgba>) {
     match c {
-        Check::Idle => ("Only read: PixelPerch never changes your calendar.".into(), None),
-        Check::Checking => ("Checking the link\u{2026}".into(), None),
-        Check::Found { name, events } => (format!("Found {events} {} in {name} \u{2713}", if *events == 1 { "event" } else { "events" }), Some(GOOD)),
-        Check::NotALink => ("That isn't a calendar link: copy the link first, then press Paste link.".into(), Some(TROUBLE)),
-        Check::NotCalendar => ("That link gives a web page, not a calendar: copy the secret (iCal) address.".into(), Some(TROUBLE)),
-        Check::NoAnswer => ("The link didn't answer: check the internet connection, or copy it again.".into(), Some(TROUBLE)),
-        Check::Already => ("That calendar is here already.".into(), None),
-        Check::TooMany => ("Up to 8 calendars can be followed.".into(), Some(TROUBLE)),
+        Check::Idle => (tr("Only read: PixelPerch never changes your calendar.").into(), None),
+        Check::Checking => (tr("Checking the link\u{2026}").into(), None),
+        Check::Found { name, events } => (if *events == 1 { trf("Found 1 event in {} \u{2713}", &[name]) } else { trf("Found {} events in {} \u{2713}", &[events, name]) }, Some(GOOD)),
+        Check::NotALink => (tr("That isn't a calendar link: copy the link first, then press Paste link.").into(), Some(TROUBLE)),
+        Check::NotCalendar => (tr("That link gives a web page, not a calendar: copy the secret (iCal) address.").into(), Some(TROUBLE)),
+        Check::NoAnswer => (tr("The link didn't answer: check the internet connection, or copy it again.").into(), Some(TROUBLE)),
+        Check::Already => (tr("That calendar is here already.").into(), None),
+        Check::TooMany => (tr("Up to 8 calendars can be followed.").into(), Some(TROUBLE)),
     }
 }
 
 /// How a followed calendar is doing.
 fn state_of(f: &Feed) -> String {
     match f.count {
-        Some(1) => "1 event".into(),
-        Some(n) => format!("{n} events"),
-        None => "Not read yet".into(),
+        Some(1) => tr("1 event").into(),
+        Some(n) => trf("{} events", &[&n]),
+        None => tr("Not read yet").into(),
     }
 }
 
@@ -100,12 +101,12 @@ pub fn draw(p: &mut Painter, ptr: &Pointer, r: RectF, chosen: usize, hits: &mut 
     let pr = &PROVIDERS[chosen.min(PROVIDERS.len() - 1)];
     let step = TextStyle { size: 12.0, color: faint(0xD8), ..TextStyle::default() };
     for (k, s) in pr.steps.iter().enumerate() {
-        p.text(&format!("{}.  {s}", k + 1), RectF { x: x0, y: y + 40.0 + k as f32 * LINE_H, w: r.w - 36.0, h: LINE_H }, &step);
+        p.text(&format!("{}.  {}", k + 1, tr(s)), RectF { x: x0, y: y + 40.0 + k as f32 * LINE_H, w: r.w - 36.0, h: LINE_H }, &step);
     }
     let by = y + 40.0 + 3.0 * LINE_H + 8.0;
-    let open = widgets::button(p, ptr, x0, by, &format!("Open {}", pr.name));
+    let open = widgets::button(p, ptr, x0, by, &trf("Open {}", &[&pr.name]));
     hits.push((open, CalHit::Open(chosen)));
-    let paste = widgets::button(p, ptr, open.x + open.w + 10.0, by, "Paste link");
+    let paste = widgets::button(p, ptr, open.x + open.w + 10.0, by, tr("Paste link"));
     hits.push((paste, CalHit::Paste));
     let (said, colour) = words(&feeds::check());
     let st = TextStyle { size: 12.0, weight: if colour.is_some() { 600 } else { 400 }, color: colour.unwrap_or(faint(0x88)), ..TextStyle::default() };

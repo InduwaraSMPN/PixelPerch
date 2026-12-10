@@ -1,0 +1,227 @@
+1 event
+A note before events
+A thin strip at the end of the dock
+AI
+All apps
+Alt+Space
+Always
+Animation speed
+Appearance
+Apps listed in the Task Manager tab
+Apps on each screen
+Auto
+Auto-hide
+Battery opens
+Behaviour
+Black
+Bluetooth devices
+Bottom
+Brightness
+CPU
+Calendar
+Calm
+Caps Lock
+Check for updates
+Checking the link…
+Clicking an item also pastes it where you were typing
+Clipboard
+Clipboard history
+Clock
+Clock on the dock
+Close after leaving
+Closed corners
+Closed height
+Closed width
+Colours of the island
+Copy screenshots
+Copy the ICS link, then press Paste link.
+Copy the link, then press Paste link.
+Copy “Secret address in iCal format”, then press Paste link.
+Counts an app's new notifications on its icon
+Ctrl+Print Screen
+Ctrl+Shift+S
+Ctrl+Space
+Data & about
+Data folder
+Empty pill
+Events from the calendars you use
+Every screen
+Fetched from LRCLIB using only the song title and artist
+File shelf
+Find “Calendar Subscription URL” (or a project's “Project calendar feed”).
+Floating
+Floating shape only
+Follow mouse
+For the weather in the Widgets tab
+Forest
+Found 1 event in {} ✓
+Found {} events in {} ✓
+From the section you switch "Daily" on for in the Wallpapers tab
+Games and videos get the whole screen
+Gap from edge
+Gap from top
+General
+GitHub couldn't be asked
+Glass
+Google Calendar, Outlook or Todoist, by their secret link
+Graphite
+Hang from the edge like the notch, or float above it
+Hanging
+Hanging joins the top edge like a laptop notch
+Hidden on screen and encrypted for your Windows account
+Hide in fullscreen
+Hide the dock
+Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.
+How fast the dock moves
+How large the app icons are
+How long the pointer rests before it opens
+How long volume, caps lock… popups stay
+How quickly the island opens and closes
+How thick the dock is
+How thick the line is over maximised windows
+Icon size
+Icon zoom
+Icons grow under the pointer
+In Explorer and on the desktop; arrow keys go on, Space or Esc closes
+Install and restart
+Island
+Island in the music's colour
+Items to keep
+Keep password copies
+Keep pill
+Keep what you copy
+Language
+Left
+Light
+Look for updates
+Looking…
+Lyrics and colours while something plays
+Main screen
+Memory
+Microphone mute
+Microphone on the dock
+Mirror Windows notifications in the island
+Music
+Muted apps
+New notifications drop down from the island
+New wallpaper every day
+None. Use the bell-off button on a notification to mute its app.
+Normal
+Not read yet
+Notch
+Notes
+Notifications
+Notifications: not set up yet: see the Notifications tab
+Notifications: set up
+Ocean
+Of the words in the island, the dock and Settings
+Off
+Off: nothing is counted. It never leaves your PC.
+On GitHub, every 10 minutes; they are installed when you say so
+On the island, 10 minutes before each one starts
+On the left, under “Settings for my calendars”, pick a calendar.
+Only read: PixelPerch never changes your calendar.
+Only that screen's
+Open Google Calendar's settings with the button below.
+Open Outlook's shared calendar settings with the button below.
+Open PixelPerch when you sign in
+Open Todoist's integration settings with the button below.
+Open after hovering
+Open config file
+Open corners
+Open data folder
+Open height
+Open width
+Open {}
+Opens Windows' search
+Opens the Search tab from any app
+Over maximised windows
+Paste link
+Paste on click
+Pick an area or a window, from any app
+Pinned items are always kept
+PixelPerch Settings
+PixelPerch's controls on the island, or Windows' quick settings
+PixelPerch's own dock
+Popup time
+Popups
+Preview files with Space
+Project page
+Push the pointer against the edge to bring the dock back
+Quick
+Quick Controls
+Ready to paste; each one is kept in the data folder too
+Right
+Rose
+Same as Windows
+Screen
+Screen time
+Screens
+Screenshot key
+Search
+Search key
+Search on the dock
+Settings
+Settings and clipboard history live here
+Shape
+Show desktop
+Show notifications
+Shows when it's muted or in use; a click opens its settings
+Shrink to a thin line so it never covers tabs
+Side
+Size
+Solid when closed
+Space between an island dock and the screen edge
+Start with Windows
+Startup, updates and where the island shows
+Sunset
+Synced lyrics
+Tabs
+Task Manager
+Task Manager order
+Task Manager rows
+Taskbar
+Tasks
+Temperature
+That calendar is here already.
+That isn't a calendar link: copy the link first, then press Paste link.
+That link gives a web page, not a calendar: copy the secret (iCal) address.
+The dock sits in the middle of this edge
+The link didn't answer: check the internet connection, or copy it again.
+The notch already shows the time when nothing is playing
+Theme
+Theme, shape and size of the island
+These never pop up
+Thin line
+Thin line thickness
+This is the newest
+Tools
+Top
+Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.
+Unread badges
+Up to 8 calendars can be followed.
+Updates
+Updates come from the Microsoft Store
+Use PixelPerch's taskbar
+Version {}
+Violet
+Volume
+Wallpaper
+Wallpapers
+What drops down from the island
+What the closed island shows
+What you copy, kept for later
+When nothing is playing
+Where things are kept, and the version
+Which monitor shows the island
+Which tabs the open island has, and their keys
+While something plays
+Widgets
+Windows
+Windows behind don't show through; music colours still do
+Windows notifications in the island
+With Auto-hide on
+With more than one screen
+Your calendars
+{} events
+{} is ready

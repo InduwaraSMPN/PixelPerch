@@ -28,6 +28,7 @@ use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::core::{HSTRING, Interface, Result, w};
 
 use crate::config::{Rgba, Theme};
+use crate::i18n::Lang;
 use crate::layout::RectF;
 
 /// Drawings are this many units wide and high.
@@ -66,10 +67,11 @@ enum Family {
     Mono,
 }
 
-/// Text formats are cached by (size, weight, family, align, single line).
+/// Text formats are cached by (size, weight, family, align, single line,
+/// language): the language's locale picks the glyphs DirectWrite falls back to.
 #[derive(Default)]
 pub struct TextCache {
-    formats: RefCell<HashMap<(u32, u16, Family, Align, bool), IDWriteTextFormat>>,
+    formats: RefCell<HashMap<(u32, u16, Family, Align, bool, Lang), IDWriteTextFormat>>,
 }
 
 fn d2d_color(c: Rgba) -> D2D1_COLOR_F {
@@ -128,7 +130,8 @@ impl Painter<'_> {
     }
 
     fn format(&self, size: f32, weight: u16, fam: Family, align: Align, single: bool) -> Option<IDWriteTextFormat> {
-        let key = ((size * 10.0) as u32, weight, fam, align, single);
+        let lang = crate::i18n::current();
+        let key = ((size * 10.0) as u32, weight, fam, align, single, lang);
         if let Some(f) = self.cache.formats.borrow().get(&key) {
             return Some(f.clone());
         }
@@ -147,7 +150,7 @@ impl Painter<'_> {
                     DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL,
                     size,
-                    w!("en-us"),
+                    &HSTRING::from(lang.locale()),
                 )
                 .ok()?;
             let _ = f.SetTextAlignment(match align {

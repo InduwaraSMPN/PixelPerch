@@ -110,11 +110,15 @@ pub struct General {
     pub updates: bool,
     pub follow: FollowMode,
     pub fixed_monitor: Option<String>,
+    /// The words' language: `system` (Windows' own), or `en`, `pt-BR`,
+    /// `zh-CN`, `es`, `fr`, `de`, `hi`, `ja`, `ko`, `ru`. Anything else
+    /// follows Windows too.
+    pub language: String,
 }
 
 impl Default for General {
     fn default() -> Self {
-        Self { start_with_windows: true, updates: true, follow: FollowMode::Follow, fixed_monitor: None }
+        Self { start_with_windows: true, updates: true, follow: FollowMode::Follow, fixed_monitor: None, language: crate::i18n::SYSTEM.to_string() }
     }
 }
 
@@ -832,6 +836,16 @@ speed = \"quick\"
     fn the_battery_opens_the_island_unless_windows_is_chosen() {
         assert_eq!(parse("").unwrap().taskbar.battery, BatteryOpens::Island);
         assert_eq!(parse("[taskbar]\nbattery = \"windows\"").unwrap().taskbar.battery, BatteryOpens::Windows);
+    }
+
+    #[test]
+    fn the_language_follows_windows_unless_chosen() {
+        assert_eq!(parse("").unwrap().general.language, "system");
+        assert_eq!(parse("[general]\nlanguage = \"pt-BR\"").unwrap().general.language, "pt-BR");
+        // A language we don't have isn't an error: it follows Windows.
+        let odd = parse("[general]\nlanguage = \"tlh\"").expect("unknown language still loads");
+        assert_eq!(crate::i18n::resolve(&odd.general.language, "ja-JP"), crate::i18n::Lang::Ja);
+        assert!(parse("[general]\nlanguage = 3").is_err());
     }
 
     #[test]
