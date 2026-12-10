@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, Result, w};
 
+use crate::i18n::{tr, trf};
 use crate::config::{self, Config, ConfigHolder, Dodge, FollowMode};
 use crate::events::{
     AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_EVENT, WM_APP_FOREGROUND, WM_APP_PICKER, WM_APP_PREVIEW, WM_APP_QUIT, WM_APP_SHOW, WM_APP_TRAY,
@@ -334,8 +335,8 @@ impl App {
         app.apply_autostart();
         app.look_at_wallpaper(false);
         match update::finish() {
-            Some(Finished::New) => app.note(GLYPH_UPDATE, "Updated", concat!("This is PixelPerch ", env!("CARGO_PKG_VERSION"))),
-            Some(Finished::Not) => app.push_popup(PopupKind::Error("The update couldn't be put in place. Nothing has changed.".into())),
+            Some(Finished::New) => app.note(GLYPH_UPDATE, tr("Updated"), &trf("This is PixelPerch {}", &[&env!("CARGO_PKG_VERSION")])),
+            Some(Finished::Not) => app.push_popup(PopupKind::Error(tr("The update couldn't be put in place. Nothing has changed.").into())),
             None => {}
         }
         Ok(app)
@@ -414,7 +415,7 @@ impl App {
             }
         }
         for key in self.refused.note(&refused) {
-            self.push_popup(PopupKind::Error(format!("{key} is taken by another app. Pick other keys in Settings, Tabs.")));
+            self.push_popup(PopupKind::Error(trf("{} is taken by another app. Pick other keys in Settings, Tabs.", &[&key])));
         }
         unsafe {
             match self.refused.wait() {
@@ -457,7 +458,7 @@ impl App {
         });
         if let Err(e) = grabbed {
             log::debug(&format!("screenshot failed: {e}"));
-            self.note(tools::panel::GLYPH_TROUBLE, "No screenshot", "Windows didn't allow it just now");
+            self.note(tools::panel::GLYPH_TROUBLE, tr("No screenshot"), tr("Windows didn't allow it just now"));
         }
     }
 
@@ -489,12 +490,12 @@ impl App {
                 use crate::clipboard::watch::{Payload, write};
                 let copied = self.cfg.current.screenshots.copy
                     && write(self.hwnd(), Payload::Image { png: &s.png, dib: &s.dib }).inspect_err(|e| log::debug(&format!("screenshot copy failed: {e}"))).is_ok();
-                let detail = if copied { "Copied, and kept in the Tools tab" } else { "Kept in the Tools tab" };
-                self.note(tools::panel::GLYPH_SHOT, "Screenshot taken", detail);
+                let detail = if copied { tr("Copied, and kept in the Tools tab") } else { tr("Kept in the Tools tab") };
+                self.note(tools::panel::GLYPH_SHOT, tr("Screenshot taken"), detail);
             }
             News::Shot(Err(e)) => {
                 log::debug(&format!("screenshot not kept: {e}"));
-                self.note(tools::panel::GLYPH_TROUBLE, "No screenshot", "It couldn't be saved");
+                self.note(tools::panel::GLYPH_TROUBLE, tr("No screenshot"), tr("It couldn't be saved"));
             }
             News::Shots(_) | News::Progress { .. } | News::Converted { .. } => {}
         }
@@ -1348,7 +1349,7 @@ impl App {
             _ => String::new(),
         };
         if update::note(s) {
-            self.note(GLYPH_UPDATE, "Update ready", &format!("{version}: open the island and click Update"));
+            self.note(GLYPH_UPDATE, tr("Update ready"), &trf("{}: open the island and click Update", &[&version]));
         }
         crate::settings::window::refresh();
         self.redraw();
@@ -1359,8 +1360,8 @@ impl App {
         match how {
             // It counts from the next start on.
             Outcome::Done => self.run_tray(TrayCommand::Restart),
-            Outcome::Declined => self.note(GLYPH_BELL_OFF, "Not set up", "Permission wasn't given"),
-            Outcome::Failed(e) => self.push_popup(PopupKind::Error(format!("Notifications couldn't be set up: {e}"))),
+            Outcome::Declined => self.note(GLYPH_BELL_OFF, tr("Not set up"), tr("Permission wasn't given")),
+            Outcome::Failed(e) => self.push_popup(PopupKind::Error(trf("Notifications couldn't be set up: {}", &[e]))),
         }
     }
 

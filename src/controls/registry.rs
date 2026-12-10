@@ -28,7 +28,7 @@ fn write(key: PCWSTR, name: PCWSTR, kind: REG_VALUE_TYPE, v: &[u8]) -> Result<()
 }
 
 fn by_reg_exe(key: PCWSTR, name: PCWSTR, kind: REG_VALUE_TYPE, v: &[u8]) -> Result<(), String> {
-    let exe = super::system::system32("reg.exe").ok_or("Windows' folder wasn't found")?;
+    let exe = super::system::system32("reg.exe").ok_or(k!("Windows' folder wasn't found"))?;
     let text = |s: PCWSTR| unsafe { s.to_string() }.map_err(|e| e.to_string());
     let (kind, data) = as_text(kind, v);
     let done = Command::new(exe)
@@ -39,7 +39,7 @@ fn by_reg_exe(key: PCWSTR, name: PCWSTR, kind: REG_VALUE_TYPE, v: &[u8]) -> Resu
         .creation_flags(CREATE_NO_WINDOW.0)
         .status()
         .map_err(|e| e.to_string())?;
-    if done.success() { Ok(()) } else { Err("Windows refused the change".into()) }
+    if done.success() { Ok(()) } else { Err(k!("Windows refused the change").into()) }
 }
 
 /// A value the way reg.exe wants it: its type's name, and the text for `/d`.

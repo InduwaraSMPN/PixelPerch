@@ -1,5 +1,6 @@
 //! The row of panel tabs at the top of the expanded island.
 
+use crate::i18n::tr;
 use crate::layout::RectF;
 use crate::panels::PanelId;
 use crate::ui::hit::{Action, HitRegion};
@@ -27,21 +28,24 @@ fn row(full: RectF, tabs: usize) -> (f32, f32) {
 
 /// The update button's place right of `tabs` tabs: a word, or only an arrow
 /// where there is little room.
-fn update_place(full: RectF, tabs: usize) -> RectF {
+fn update_place(full: RectF, tabs: usize, word_w: f32) -> RectF {
     let free = row(full, tabs).0 - full.x - 14.0;
-    let w = if free >= UPDATE_W + 4.0 { UPDATE_W } else { ARROW_W };
+    let wide = word_w.max(UPDATE_W);
+    let w = if free >= wide + 4.0 { wide } else { ARROW_W };
     RectF { x: full.x + full.w - 14.0 - w, y: full.y + 11.0, w, h: 24.0 }
 }
 
 /// A new version can be put in place.
 pub fn draw_update(p: &mut Painter, full: RectF, tabs: usize, hits: &mut Vec<HitRegion>) {
-    let r = update_place(full, tabs);
+    let st = TextStyle { size: 11.5, weight: 700, color: INK, align: Align::Center, ..TextStyle::default() };
+    let word = tr("Update");
+    let r = update_place(full, tabs, p.text_width(word, &st).ceil() + 20.0);
     let accent = p.theme.accent;
     p.round_rect(r, r.h / 2.0, accent);
     if r.w < UPDATE_W {
         p.icon('\u{E896}', r, 11.0, INK);
     } else {
-        p.text("Update", r, &TextStyle { size: 11.5, weight: 700, color: INK, align: Align::Center, ..TextStyle::default() });
+        p.text(word, r, &st);
     }
     hits.push(HitRegion { rect: r, action: Action::Update, drag: false });
 }
@@ -105,10 +109,10 @@ mod tests {
         let full = |w| RectF { x: 0.0, y: 0.0, w, h: 260.0 };
         for (w, n) in [(560.0, 14), (520.0, 14), (800.0, 14), (520.0, 6), (520.0, 1)] {
             let (x, step) = row(full(w), n);
-            let r = update_place(full(w), n);
+            let r = update_place(full(w), n, UPDATE_W);
             assert!(r.x >= x + n as f32 * step && r.x + r.w <= w, "{w} {n}");
         }
-        assert_eq!(update_place(full(560.0), 6).w, UPDATE_W);
+        assert_eq!(update_place(full(560.0), 6, UPDATE_W).w, UPDATE_W);
     }
 
     #[test]
