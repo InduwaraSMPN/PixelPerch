@@ -912,7 +912,7 @@ impl App {
 
     /// Wheel steps towards the next tab (`delta` > 0) or the one before.
     fn turn_tabs(&mut self, delta: i32) {
-        let step = self.tab_wheel.turn(delta, unsafe { GetTickCount64() });
+        let step = self.tab_wheel.turn(delta);
         let to = step_tab(self.active, self.panels.len(), step);
         if to != self.active {
             self.select_tab(self.panels[to].id());

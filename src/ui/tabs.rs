@@ -68,40 +68,26 @@ pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelI
 
 /// One wheel notch (Windows' WHEEL_DELTA).
 const NOTCH: i32 = 120;
-/// After a tab change the wheel rests this long: a touchpad swipe sends
-/// many small steps, and one swipe should move one tab.
-const QUIET_MS: u64 = 350;
 
-/// Turns wheel steps into tab moves, one at a time.
+/// Turns wheel and touchpad steps into tab moves: one tab per notch, so a
+/// swipe goes as far as the fingers do.
 #[derive(Default)]
 pub struct TabWheel {
     acc: i32,
-    quiet_until: u64,
 }
 
 impl TabWheel {
-    /// Adds `delta` (positive: towards the next tab) at `now_ms`; returns
-    /// how many tabs to move.
-    pub fn turn(&mut self, delta: i32, now_ms: u64) -> i32 {
-        // A mouse wheel's whole notches: one tab each, however fast it spins.
-        if delta != 0 && delta % NOTCH == 0 {
+    /// Adds `delta` (positive: towards the next tab); returns how many tabs
+    /// to move.
+    pub fn turn(&mut self, delta: i32) -> i32 {
+        // Turning back drops what was left of the other way.
+        if delta.signum() == -self.acc.signum() {
             self.acc = 0;
-            self.quiet_until = 0;
-            return delta / NOTCH;
-        }
-        if now_ms < self.quiet_until {
-            // The rest of a swipe that has moved already keeps it resting.
-            self.quiet_until = now_ms + QUIET_MS;
-            return 0;
         }
         self.acc += delta;
-        if self.acc.abs() < NOTCH {
-            return 0;
-        }
-        let step = self.acc.signum();
-        self.acc = 0;
-        self.quiet_until = now_ms + QUIET_MS;
-        step
+        let steps = self.acc / NOTCH;
+        self.acc -= steps * NOTCH;
+        steps
     }
 }
 
@@ -136,7 +122,7 @@ mod tests {
     #[test]
     fn one_wheel_notch_moves_one_tab_and_stops_at_the_ends() {
         let mut w = TabWheel::default();
-        assert_eq!(w.turn(120, 0), 1);
+        assert_eq!(w.turn(120), 1);
         assert_eq!(step_tab(0, 5, 1), 1);
         assert_eq!(step_tab(4, 5, 1), 4);
         assert_eq!(step_tab(0, 5, -1), 0);
@@ -144,32 +130,33 @@ mod tests {
     }
 
     #[test]
-    fn a_touchpad_swipe_of_many_small_steps_moves_one_tab() {
+    fn a_touchpad_swipe_moves_as_far_as_the_fingers_go() {
         let mut w = TabWheel::default();
-        let moved: i32 = (0..30).map(|i| w.turn(-25, i * 10)).sum();
-        assert_eq!(moved, -1);
-        // Once it has settled, the next swipe moves one more.
-        let later: i32 = (0..30).map(|i| w.turn(-25, 1000 + i * 10)).sum();
-        assert_eq!(later, -1);
+        // 750 in small steps: six tabs, as six wheel notches would.
+        let moved: i32 = (0..30).map(|_| w.turn(-25)).sum();
+        assert_eq!(moved, -6);
+        // Turning back starts afresh, without the rest of the last swipe.
+        let back: i32 = (0..10).map(|_| w.turn(25)).sum();
+        assert_eq!(back, 2);
     }
 
     #[test]
     fn a_fast_wheel_spin_moves_one_tab_per_notch() {
         let mut w = TabWheel::default();
-        let moved: i32 = (0..5).map(|i| w.turn(120, i * 15)).sum();
+        let moved: i32 = (0..5).map(|_| w.turn(120)).sum();
         assert_eq!(moved, 5);
         // Windows may join a fast spin's notches into one message.
-        assert_eq!(w.turn(360, 100), 3);
-        assert_eq!(w.turn(-120, 110), -1);
+        assert_eq!(w.turn(360), 3);
+        assert_eq!(w.turn(-120), -1);
         // A wheel notch right after a touchpad swipe still counts.
         let mut w = TabWheel::default();
-        let _: i32 = (0..8).map(|i| w.turn(25, i * 10)).sum();
-        assert_eq!(w.turn(120, 90), 1);
+        let _: i32 = (0..8).map(|_| w.turn(25)).sum();
+        assert_eq!(w.turn(120), 1);
     }
 
     #[test]
     fn a_small_nudge_moves_no_tab() {
         let mut w = TabWheel::default();
-        assert_eq!(w.turn(40, 0) + w.turn(40, 10), 0);
+        assert_eq!(w.turn(40) + w.turn(40), 0);
     }
 }
