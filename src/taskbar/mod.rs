@@ -90,6 +90,8 @@ const TIMER_EXPLORER: usize = 5;
 const TIMER_LENS: usize = 7;
 /// A second look at the windows; see `look_again`.
 const TIMER_LOOK: usize = 8;
+/// A work area change the guard held back, tried again (issue #9).
+const TIMER_SPACE: usize = 9;
 const LOOK_MS: u32 = 500;
 const EXPLORER_MS: u32 = 500;
 const EXPLORER_LOOKS: u32 = 20;
@@ -519,8 +521,15 @@ impl Host {
         let here: Vec<RectI> = self.bars.iter().filter(|_| stays).map(|b| b.area).collect();
         let mut gone = explorer::hidden_tray_rects();
         gone.append(&mut self.held);
-        workarea::keep(&gone, &here, &mut self.work_guard, buttons::now_ms());
+        let now = buttons::now_ms();
+        let held_back = workarea::keep(&gone, &here, &mut self.work_guard, now);
         self.held = here;
+        if held_back && let Some(b) = self.bars.first() {
+            let wait = self.work_guard.opens_in(now).max(1).min(u32::MAX as u64) as u32;
+            unsafe {
+                SetTimer(Some(b.hwnd), TIMER_SPACE, wait, None);
+            }
+        }
     }
 
     /// Hides Explorer's taskbar again when it restarted (it then made a new
@@ -665,6 +674,8 @@ impl Host {
     }
 
     fn tick(&mut self) {
+        // Explorer may have taken its strip back without a word.
+        self.keep_space();
         self.battery = crate::controls::system::battery();
         self.redraw_all();
         self.arm_clock();
@@ -933,6 +944,12 @@ impl Host {
             }
             WM_TIMER if wp.0 == TIMER_LOOK => self.on_look_timer(hwnd),
             WM_TIMER if wp.0 == TIMER_EXPLORER => self.on_explorer_timer(hwnd),
+            WM_TIMER if wp.0 == TIMER_SPACE => {
+                unsafe {
+                    let _ = KillTimer(Some(hwnd), TIMER_SPACE);
+                }
+                self.keep_space();
+            }
             WM_TIMER if wp.0 == tuck::TIMER_EDGE => self.on_edge_timer(i),
             WM_TIMER if wp.0 == tuck::TIMER_AWAY => self.on_away_timer(i),
             WM_MOUSEMOVE if self.bars[i].hiding.place() != Place::Out => self.on_edge_touch(i),

@@ -102,6 +102,11 @@ const GUARD_MS: u64 = 10_000;
 const GUARD_MAX: u32 = 6;
 
 impl Guard {
+    /// How long until it lets a change through again (0: now).
+    pub fn opens_in(&self, now: u64) -> u64 {
+        if self.count < GUARD_MAX { 0 } else { (self.since + GUARD_MS).saturating_sub(now) }
+    }
+
     pub fn pass(&mut self, now: u64) -> bool {
         if now.saturating_sub(self.since) >= GUARD_MS {
             *self = Guard { since: now, count: 0 };
@@ -134,12 +139,18 @@ fn changes(gone: &[RectI], here: &[RectI]) -> Vec<(RectI, RectI)> {
 
 /// While our dock runs: the bars at `gone` (Windows' hidden ones, and
 /// places our docks had) hold nothing, and our docks at `here` their strips.
-pub fn keep(gone: &[RectI], here: &[RectI], guard: &mut Guard, now: u64) {
+/// Returns true when a change was held back by `guard`: try again later.
+pub fn keep(gone: &[RectI], here: &[RectI], guard: &mut Guard, now: u64) -> bool {
     let changes = changes(gone, here);
-    if !changes.is_empty() && guard.pass(now) {
-        log::debug(&format!("taskbar: work area of {} screen(s) set", changes.len()));
-        changes.into_iter().for_each(|(old, new)| change(old, new));
+    if changes.is_empty() {
+        return false;
     }
+    if !guard.pass(now) {
+        return true;
+    }
+    log::debug(&format!("taskbar: work area of {} screen(s) set", changes.len()));
+    changes.into_iter().for_each(|(old, new)| change(old, new));
+    false
 }
 
 /// Our docks at `gone` leave; Windows' taskbars at `here` are back.
@@ -252,5 +263,15 @@ mod tests {
         let mut g = Guard::default();
         assert_eq!((0..8).filter(|i| g.pass(20_000 + i)).count(), 6);
         assert!(g.pass(20_000 + GUARD_MS));
+    }
+
+    #[test]
+    fn a_change_held_back_is_tried_again_once_the_guard_opens() {
+        let mut g = Guard::default();
+        (0..6).for_each(|i| assert!(g.pass(20_000 + i)));
+        assert!(!g.pass(20_100));
+        let wait = g.opens_in(20_100);
+        assert_eq!(wait, GUARD_MS - 100);
+        assert!(g.pass(20_100 + wait));
     }
 }
