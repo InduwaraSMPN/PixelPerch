@@ -63,6 +63,8 @@ pub struct Contents {
     pub wifi: bool,
     pub volume: bool,
     pub battery: bool,
+    /// The battery's icon without its percentage, as Windows shows it.
+    pub slim_battery: bool,
     pub clock: bool,
     pub desktop: bool,
 }
@@ -70,12 +72,16 @@ pub struct Contents {
 /// Lays out a dock `thick` DIPs thick that may be at most `max_len` long,
 /// with Start's and the apps' buttons `button` long.
 pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents, button: f32) -> DockParts {
-    let Contents { search, tasks, tray, chevron, mic, wifi, volume, battery, clock, desktop } = contents;
+    let Contents { search, tasks, tray, chevron, mic, wifi, volume, battery, slim_battery, clock, desktop } = contents;
     let cell = |at: f32, size: f32| {
         if vertical { RectF { x: 0.0, y: at, w: thick, h: size } } else { RectF { x: at, y: 0.0, w: size, h: thick } }
     };
     let (battery_len, clock_len) = if vertical { (BATTERY_LEN_V, CLOCK_LEN_V) } else { (BATTERY_LEN, CLOCK_LEN) };
-    let battery_len = if battery { battery_len } else { 0.0 };
+    let battery_len = match (battery, slim_battery) {
+        (false, _) => 0.0,
+        (true, true) => TRAY_W,
+        (true, false) => battery_len,
+    };
     let clock_len = if clock { clock_len } else { 0.0 };
     // With nothing after it, there is nothing to divide.
     let divider_len = if tray > 0 || chevron || mic || wifi || volume || battery || clock || desktop { DIVIDER } else { 0.0 };
@@ -144,11 +150,11 @@ mod tests {
     use super::*;
 
     /// Just the battery and the clock.
-    const ENDS: Contents = Contents { search: false, tasks: 0, tray: 0, chevron: false, mic: false, wifi: false, volume: false, battery: true, clock: true, desktop: false };
+    const ENDS: Contents = Contents { search: false, tasks: 0, tray: 0, chevron: false, mic: false, wifi: false, volume: false, battery: true, slim_battery: false, clock: true, desktop: false };
 
     #[test]
     fn the_show_desktop_strip_ends_the_dock() {
-        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, wifi: false, volume: false, battery: true, clock: true, desktop: false };
+        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, wifi: false, volume: false, battery: true, slim_battery: false, clock: true, desktop: false };
         let without = layout_dock(48.0, 1536.0, false, all, BUTTON_W);
         let with = layout_dock(48.0, 1536.0, false, Contents { desktop: true, ..all }, BUTTON_W);
         let d = with.desktop.expect("the strip");
@@ -165,7 +171,7 @@ mod tests {
 
     #[test]
     fn wifi_and_volume_sit_between_the_microphone_and_the_battery() {
-        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, wifi: false, volume: false, battery: true, clock: true, desktop: false };
+        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, wifi: false, volume: false, battery: true, slim_battery: false, clock: true, desktop: false };
         let without = layout_dock(48.0, 1536.0, false, all, BUTTON_W);
         let with = layout_dock(48.0, 1536.0, false, Contents { wifi: true, volume: true, ..all }, BUTTON_W);
         let (mic, wifi, volume, battery) = (with.mic.unwrap(), with.wifi.unwrap(), with.volume.unwrap(), with.battery.unwrap());
@@ -180,8 +186,20 @@ mod tests {
     }
 
     #[test]
+    fn like_windows_the_battery_is_only_its_icon() {
+        let all = Contents { wifi: true, volume: true, battery: true, ..Contents::default() };
+        for vertical in [false, true] {
+            let full = layout_dock(48.0, 1536.0, vertical, all, BUTTON_W);
+            let slim = layout_dock(48.0, 1536.0, vertical, Contents { slim_battery: true, ..all }, BUTTON_W);
+            let along = |r: crate::layout::RectF| if vertical { r.h } else { r.w };
+            assert_eq!(along(slim.battery.unwrap()), TRAY_W);
+            assert!(along(full.battery.unwrap()) > TRAY_W);
+        }
+    }
+
+    #[test]
     fn dock_is_as_long_as_its_contents() {
-        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, wifi: false, volume: false, battery: true, clock: true, desktop: false };
+        let all = Contents { search: false, tasks: 3, tray: 1, chevron: true, mic: true, wifi: false, volume: false, battery: true, slim_battery: false, clock: true, desktop: false };
         let p = layout_dock(48.0, 1536.0, false, all, BUTTON_W);
         assert_eq!(p.len, 391.0);
         assert_eq!((p.start.x, p.tasks[2].x, p.divider.x, p.clock.map(|c| c.x)), (6.0, 114.0, 150.0, Some(311.0)));

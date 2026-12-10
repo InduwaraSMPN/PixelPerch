@@ -599,9 +599,10 @@ impl Host {
             hover: self.hover.filter(|(h, _)| *h == hwnd.0 as isize).map(|(_, p)| p),
             search: self.cfg.search,
             mic: self.mic_button(),
-            wifi: self.cfg.wifi.then_some(self.link),
-            volume: self.volume.filter(|_| self.cfg.volume),
+            wifi: Some(self.link),
+            volume: self.volume,
             battery: self.battery,
+            slim_battery: self.cfg.quick == QuickOpen::Windows,
             tasks,
             tray,
             chevron,
@@ -685,9 +686,7 @@ impl Host {
     fn set_volume(&mut self, now: Option<(f32, bool)>) {
         if now != self.volume {
             self.volume = now;
-            if self.cfg.volume {
-                self.redraw_all();
-            }
+            self.redraw_all();
         }
     }
 
@@ -702,9 +701,7 @@ impl Host {
         let now = network::link();
         if now != self.link {
             self.link = now;
-            if self.cfg.wifi {
-                self.redraw_all();
-            }
+            self.redraw_all();
         }
     }
 
@@ -1082,6 +1079,9 @@ fn volume_now() -> Option<(f32, bool)> {
     crate::controls::audio::Audio::new().ok()?.volume()
 }
 
+/// Windows' quick settings, shown even while its own bar is hidden.
+const QUICK_SETTINGS: &str = "ms-actioncenter:controlcenter/&showFooter=true";
+
 fn click(h: BarHit, tx: &EventSender, quick: QuickOpen) {
     let win = VK_LWIN.0;
     match h {
@@ -1090,10 +1090,10 @@ fn click(h: BarHit, tx: &EventSender, quick: QuickOpen) {
         BarHit::Clock => send_keys(&[win, u16::from(b'N')]),
         BarHit::Desktop => send_keys(&[win, u16::from(b'D')]),
         BarHit::Mic => crate::controls::system::open(tray::MIC_SETTINGS),
-        BarHit::Battery => tx.send(AppEvent::OpenControls),
-        BarHit::Wifi | BarHit::Volume => match quick {
+        BarHit::Quick => match quick {
             QuickOpen::Island => tx.send(AppEvent::OpenControls),
-            QuickOpen::Windows => send_keys(&[win, u16::from(b'A')]),
+            // Not Win+A: with Windows' bar hidden, that opens it unseen.
+            QuickOpen::Windows => crate::controls::system::open(QUICK_SETTINGS),
         },
         BarHit::Task(_) | BarHit::More | BarHit::Tray(_) | BarHit::Chevron => {}
     }

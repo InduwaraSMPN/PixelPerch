@@ -245,11 +245,9 @@ pub fn pages() -> Vec<Page> {
                 row("Unread badges", "Counts an app's new notifications on its icon", toggle("taskbar", "badges", |c| c.taskbar.badges)),
                 row("Search on the dock", "Opens Windows' search", toggle("taskbar", "search", |c| c.taskbar.search)),
                 row("Microphone on the dock", "Shows when it's muted or in use; a click opens its settings", toggle("taskbar", "mic", |c| c.taskbar.mic)),
-                row("Wi-Fi on the dock", "Shows the signal; a click opens quick settings", toggle("taskbar", "wifi", |c| c.taskbar.wifi)),
-                row("Volume on the dock", "Shows the volume; a click opens quick settings", toggle("taskbar", "volume", |c| c.taskbar.volume)),
                 row(
-                    "Wi-Fi and volume open",
-                    "PixelPerch's controls on the island, or Windows' own",
+                    "Wi-Fi, volume and battery",
+                    "A click opens PixelPerch's controls on the island, or Windows' quick settings",
                     Control::Choice {
                         table: "taskbar",
                         key: "quick",
@@ -435,7 +433,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(keys, ["enabled", "shape", "edge", "autohide", "hide", "monitors", "apps", "badges", "search", "mic", "wifi", "volume", "quick", "clock", "desktop", "zoom", "speed", "height", "icons", "gap"]);
+        assert_eq!(keys, ["enabled", "shape", "edge", "autohide", "hide", "monitors", "apps", "badges", "search", "mic", "quick", "clock", "desktop", "zoom", "speed", "height", "icons", "gap"]);
     }
 
     #[test]

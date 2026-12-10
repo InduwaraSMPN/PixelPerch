@@ -30,6 +30,8 @@ use super::geometry::{self, Side};
 use super::hide::{self, Hiding, Place};
 use super::drop;
 use super::layout::{BUTTON_W, Contents, DockParts, layout_dock};
+#[cfg(test)]
+use super::layout::TRAY_W;
 use super::lens::{GROWTH, Lens};
 use crate::config::{BarShape, Rgba, TaskbarCfg, Theme};
 use crate::controls::network::{Link, bars_index};
@@ -125,9 +127,8 @@ pub enum BarHit {
     Tray(usize),
     Chevron,
     Mic,
-    Wifi,
-    Volume,
-    Battery,
+    /// Wi-Fi, volume and battery: one button, as on Windows' own bar.
+    Quick,
     Clock,
     /// The strip that shows the desktop.
     Desktop,
@@ -156,6 +157,8 @@ pub struct BarScene {
     pub volume: Option<(f32, bool)>,
     /// (percent, charging); `None` on a PC without a battery.
     pub battery: Option<(u8, bool)>,
+    /// The battery's icon alone, as Windows shows it.
+    pub slim_battery: bool,
     /// Every app, pinned ones first. Those that don't fit go under "more".
     pub tasks: Vec<TaskCell>,
     /// The tray icons kept on the dock (a missing picture leaves a gap).
@@ -592,6 +595,7 @@ impl Bar {
             wifi: scene.wifi.is_some(),
             volume: scene.volume.is_some(),
             battery: scene.battery.is_some(),
+            slim_battery: scene.slim_battery,
             clock: scene.clock.is_some(),
             desktop: scene.desktop,
         };
@@ -665,8 +669,8 @@ impl Bar {
             let app = matches!(hit, BarHit::Start | BarHit::Search | BarHit::Task(_));
             let grows = app && full.is_some();
             let r = match hit {
-                BarHit::Battery if !vertical => wide_highlight(cell, self.side, HIGHLIGHT),
-                BarHit::Battery | BarHit::Clock | BarHit::Desktop => wide_highlight(cell, self.side, self.thick - 2.0 * WIDE_INSET),
+                BarHit::Quick if !vertical => wide_highlight(cell, self.side, HIGHLIGHT),
+                BarHit::Quick | BarHit::Clock | BarHit::Desktop => wide_highlight(cell, self.side, self.thick - 2.0 * WIDE_INSET),
                 _ => highlight_rect(cell, self.side, if grows { 1.0 + GROWTH } else { 1.0 } * if app { self.icons } else { 1.0 }),
             };
             RectF { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s }
@@ -760,12 +764,16 @@ fn hits_of(p: &DockParts) -> Vec<(RectF, BarHit)> {
     v.extend(p.chevron.map(|r| (r, BarHit::Chevron)));
     v.extend(p.tray.iter().enumerate().map(|(i, r)| (*r, BarHit::Tray(i))));
     v.extend(p.mic.map(|r| (r, BarHit::Mic)));
-    v.extend(p.wifi.map(|r| (r, BarHit::Wifi)));
-    v.extend(p.volume.map(|r| (r, BarHit::Volume)));
-    v.extend(p.battery.map(|r| (r, BarHit::Battery)));
+    v.extend([p.wifi, p.volume, p.battery].into_iter().flatten().reduce(span).map(|r| (r, BarHit::Quick)));
     v.extend(p.clock.map(|r| (r, BarHit::Clock)));
     v.extend(p.desktop.map(|r| (r, BarHit::Desktop)));
     v
+}
+
+/// The smallest rectangle holding both.
+fn span(a: RectF, b: RectF) -> RectF {
+    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+    RectF { x, y, w: (a.x + a.w).max(b.x + b.w) - x, h: (a.y + a.h).max(b.y + b.h) - y }
 }
 
 fn hit_at(hits: &[(RectF, BarHit)], x: f32, y: f32) -> Option<BarHit> {
@@ -862,7 +870,12 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
         p.icon(volume_glyph(level, muted), cell, MIC_ICON, theme.text);
     }
     if let (Some(cell), Some(level)) = (parts.battery, scene.battery) {
-        battery(p, cell, level, theme, side.is_vertical());
+        if scene.slim_battery {
+            let (pct, charging) = level;
+            p.icon(battery_glyph(pct, charging), cell, BATTERY_ICON, battery_color(charging, theme));
+        } else {
+            battery(p, cell, level, theme, side.is_vertical());
+        }
     }
     if let (Some(cell), Some(now)) = (parts.clock, &scene.clock) {
         clock(p, cell, theme, now);
@@ -1031,6 +1044,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn wifi_volume_and_battery_are_one_button() {
+        let c = Contents { mic: true, wifi: true, volume: true, battery: true, clock: true, ..Contents::default() };
+        let parts = layout_dock(48.0, 1536.0, false, c, BUTTON_W);
+        let hits = hits_of(&parts);
+        let (wifi, volume, battery) = (parts.wifi.unwrap(), parts.volume.unwrap(), parts.battery.unwrap());
+        for x in [wifi.x + 1.0, volume.x + 1.0, battery.x + battery.w - 1.0] {
+            assert_eq!(hit_at(&hits, x, 24.0), Some(BarHit::Quick));
+        }
+        let quick: Vec<_> = hits.iter().filter(|(_, h)| *h == BarHit::Quick).collect();
+        assert_eq!(quick.len(), 1);
+        assert_eq!((quick[0].0.x, quick[0].0.w), (wifi.x, battery.x + battery.w - wifi.x));
+        assert_eq!(hit_at(&hits, parts.mic.unwrap().x + 1.0, 24.0), Some(BarHit::Mic));
+        assert_eq!(hit_at(&hits, parts.clock.unwrap().x + 1.0, 24.0), Some(BarHit::Clock));
+        // A PC without a battery: Wi-Fi and volume alone.
+        let parts = layout_dock(48.0, 1536.0, false, Contents { battery: false, ..c }, BUTTON_W);
+        let hits = hits_of(&parts);
+        let q = hits.iter().find(|(_, h)| *h == BarHit::Quick).unwrap().0;
+        assert_eq!(q.w, 2.0 * TRAY_W);
+    }
+
+    #[test]
     fn the_network_button_shows_bars_a_cable_or_a_faint_wifi() {
         let theme = Theme::default();
         assert_eq!(wifi_look(Link::Wifi(5), &theme), ('\u{E701}', theme.text));
@@ -1096,7 +1130,7 @@ mod tests {
         let parts = layout_dock(48.0, 1536.0, false, Contents { battery: true, clock: true, ..Contents::default() }, BUTTON_W);
         let hits = hits_of(&parts);
         assert_eq!(hit_at(&hits, parts.start.x + 1.0, 24.0), Some(BarHit::Start));
-        assert_eq!(hit_at(&hits, parts.battery.unwrap().x + 1.0, 24.0), Some(BarHit::Battery));
+        assert_eq!(hit_at(&hits, parts.battery.unwrap().x + 1.0, 24.0), Some(BarHit::Quick));
         assert_eq!(parts.mic, None);
         let theme = Theme::default();
         let look = |muted, in_use| mic_look(Mic { muted, in_use }, MIC_TEST_ACCENT, &theme);
@@ -1228,7 +1262,7 @@ mod tests {
             active,
             flashing: false,
         };
-        let contents = Contents { search: true, tasks: 8, tray: 0, chevron: true, mic: true, wifi: true, volume: true, battery: true, clock: true, desktop: true };
+        let contents = Contents { search: true, tasks: 8, tray: 0, chevron: true, mic: true, wifi: true, volume: true, battery: true, slim_battery: false, clock: true, desktop: true };
         let w = layout_dock(THICK, 1200.0, false, contents, BUTTON_W).len.ceil();
         let lens = lens(w);
         let thick = THICK + lens.swell();
@@ -1254,6 +1288,7 @@ mod tests {
                 wifi: Some(Link::Wifi(5)),
                 volume: Some((0.6, false)),
                 battery: Some((84, false)),
+                slim_battery: false,
                 tasks,
                 tray: Vec::new(),
                 chevron: Some(false),
