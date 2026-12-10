@@ -8,7 +8,11 @@ use std::time::Duration;
 
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetForegroundWindow, IsWindowVisible, SetForegroundWindow};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::UI::WindowsAndMessaging::{
+    BringWindowToTop, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow,
+};
 use windows::core::BOOL;
 
 use crate::controls::system::{open, send_keys};
@@ -20,16 +24,17 @@ const CLASS: &str = "XamlExplorerHostIslandWindow";
 const TRIES: u32 = 40;
 const TRY_MS: u64 = 50;
 
-/// Whether Windows' panel has focus; looked at when the battery is pressed.
+/// Whether Windows' panel is on screen; looked at when the battery is pressed.
 pub fn is_open() -> bool {
-    is_panel(unsafe { GetForegroundWindow() })
+    !panels().is_empty()
 }
 
 /// Opens the panel, or closes it when it was open as the battery was pressed.
 pub fn toggle(was_open: bool) {
     if was_open {
         // The press may already have closed it.
-        if is_open() {
+        if let Some(&h) = panels().first() {
+            focus(h);
             send_keys(&[VK_ESCAPE.0]);
         }
         return;
@@ -40,13 +45,27 @@ pub fn toggle(was_open: bool) {
         for _ in 0..TRIES {
             std::thread::sleep(Duration::from_millis(TRY_MS));
             if let Some(h) = pick_new(&before, &panels()) {
-                unsafe {
-                    let _ = SetForegroundWindow(HWND(h as *mut _));
-                }
+                focus(h);
                 return;
             }
         }
     });
+}
+
+/// Gives `h` the keyboard. Windows lets only the app in front pass it on, so
+/// this joins that app's input for the moment it takes.
+fn focus(h: isize) {
+    let h = HWND(h as *mut _);
+    unsafe {
+        let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let me = GetCurrentThreadId();
+        let joined = front != 0 && front != me && AttachThreadInput(me, front, true).as_bool();
+        let _ = BringWindowToTop(h);
+        let _ = SetForegroundWindow(h);
+        if joined {
+            let _ = AttachThreadInput(me, front, false);
+        }
+    }
 }
 
 /// The panel that has just appeared: shown now but not before.
@@ -63,11 +82,18 @@ fn is_panel(h: HWND) -> bool {
     n > 0 && String::from_utf16_lossy(&buf[..n as usize]) == CLASS
 }
 
+/// Windows keeps the closed panel's window, hidden this way.
+fn cloaked(h: HWND) -> bool {
+    let mut v = 0u32;
+    let r = unsafe { DwmGetWindowAttribute(h, DWMWA_CLOAKED, (&mut v as *mut u32).cast(), size_of::<u32>() as u32) };
+    r.is_ok() && v != 0
+}
+
 /// Every panel window on screen now.
 fn panels() -> Vec<isize> {
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         let found = unsafe { &mut *(l.0 as *mut Vec<isize>) };
-        if unsafe { IsWindowVisible(h) }.as_bool() && is_panel(h) {
+        if unsafe { IsWindowVisible(h) }.as_bool() && is_panel(h) && !cloaked(h) {
             found.push(h.0 as isize);
         }
         BOOL(1)
