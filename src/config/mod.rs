@@ -368,6 +368,17 @@ pub enum BarHide {
     Always,
 }
 
+/// What the dock's Wi-Fi and volume buttons open.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum QuickOpen {
+    /// The island's quick controls.
+    #[default]
+    Island,
+    /// Windows' own quick settings.
+    Windows,
+}
+
 /// How fast the dock moves: its springs, fades and growing icons.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -438,6 +449,10 @@ pub struct TaskbarCfg {
     pub search: bool,
     /// The microphone's button; a click opens its settings.
     pub mic: bool,
+    /// Wi-Fi and volume buttons, and what they open.
+    pub wifi: bool,
+    pub volume: bool,
+    pub quick: QuickOpen,
     /// The time and date on the dock too (the notch shows them when idle).
     pub clock: bool,
     /// Dock thickness in DIPs (32..=72): its height, or its width on a side edge.
@@ -468,6 +483,9 @@ impl Default for TaskbarCfg {
             desktop: false,
             search: true,
             mic: true,
+            wifi: false,
+            volume: false,
+            quick: QuickOpen::Island,
             clock: false,
             height: 48.0,
             gap: 8.0,

@@ -87,7 +87,7 @@ pub struct DetailRow {
     pub action: Option<CtlAction>,
 }
 
-const WIFI_BARS: [char; 5] = ['\u{E871}', '\u{E872}', '\u{E873}', '\u{E874}', '\u{E701}'];
+pub(crate) const WIFI_BARS: [char; 5] = ['\u{E871}', '\u{E872}', '\u{E873}', '\u{E874}', '\u{E701}'];
 
 fn row(glyph: char, title: &str, sub: Option<String>, selected: bool, control: RowControl, action: Option<CtlAction>) -> DetailRow {
     DetailRow { glyph, title: title.to_string(), sub, selected, control, action }

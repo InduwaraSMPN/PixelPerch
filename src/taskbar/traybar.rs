@@ -9,6 +9,7 @@ use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_RBUTTONUP};
 
 use super::bar::{BarHit, TRAY_ICON, centred};
+use crate::controls::network::Link;
 use super::buttons::OpenFlyout;
 use super::flyout::{self, Flyout, FlyoutKind};
 use super::tray::click::{TrayClick, post_click};
@@ -321,6 +322,16 @@ impl Host {
                 _ => "Microphone".into(),
             },
             BarHit::Battery => String::new(),
+            BarHit::Wifi => match self.link {
+                Link::Wifi(_) => "Wi-Fi".into(),
+                Link::Wired => "Ethernet".into(),
+                Link::Offline => "Not connected".into(),
+            },
+            BarHit::Volume => match self.volume {
+                Some((_, true)) => "Muted".into(),
+                Some((level, _)) => format!("Volume {}%", (level.clamp(0.0, 1.0) * 100.0).round()),
+                None => "Volume".into(),
+            },
             BarHit::Desktop => "Show desktop".into(),
         };
         let Some(anchor) = self.bars[i].part_on_screen(part) else { return };

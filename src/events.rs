@@ -43,6 +43,8 @@ pub enum AppEvent {
     /// Master volume changed (0..=1).
     Volume { level: f32, muted: bool },
     MicMuted(bool),
+    /// The PC went on or off line, or changed network.
+    NetworkChanged,
     CapsLock(bool),
     Brightness(u8),
     BluetoothConnected { name: String, battery: Option<u8> },

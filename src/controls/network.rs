@@ -1,12 +1,50 @@
-//! The Wi-Fi network's name and the mobile hotspot.
+//! The Wi-Fi network's name, how the PC is online, and the mobile hotspot.
 
-use windows::Networking::Connectivity::{ConnectionProfile, NetworkInformation};
+use windows::Networking::Connectivity::{ConnectionProfile, NetworkInformation, NetworkStatusChangedEventHandler};
 use windows::Networking::NetworkOperators::{
     NetworkOperatorTetheringManager, TetheringCapability, TetheringOperationStatus, TetheringOperationalState,
 };
 
 fn internet() -> Option<ConnectionProfile> {
     NetworkInformation::GetInternetConnectionProfile().ok()
+}
+
+/// How this PC is online, as the dock's network button shows it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Link {
+    /// On Wi-Fi, with Windows' signal bars (0 to 5).
+    Wifi(u8),
+    /// On a cable (or mobile broadband).
+    Wired,
+    Offline,
+}
+
+pub fn link() -> Link {
+    let Some(p) = internet() else { return Link::Offline };
+    if p.IsWlanConnectionProfile().unwrap_or(false) {
+        let bars = p.GetSignalBars().ok().and_then(|b| b.Value().ok()).unwrap_or(5);
+        return Link::Wifi(bars);
+    }
+    Link::Wired
+}
+
+/// Windows' signal bars (0 to 5) as one of the five Wi-Fi icons.
+pub fn bars_index(bars: u8) -> usize {
+    usize::from(bars.saturating_sub(1).min(4))
+}
+
+/// Calls `changed` (on a Windows thread) whenever the PC goes on or off
+/// line or changes network; the token stops it (`unwatch`).
+pub fn watch(changed: impl Fn() + Send + Sync + 'static) -> Option<i64> {
+    let handler = NetworkStatusChangedEventHandler::new(move |_| {
+        changed();
+        Ok(())
+    });
+    NetworkInformation::NetworkStatusChanged(&handler).ok()
+}
+
+pub fn unwatch(token: i64) {
+    let _ = NetworkInformation::RemoveNetworkStatusChanged(token);
 }
 
 /// The connected Wi-Fi network, shown under the Wi-Fi tile like Windows does.
@@ -55,4 +93,14 @@ pub fn cast_targets() -> Vec<String> {
     names.sort();
     names.dedup();
     names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_signal_bars_pick_one_of_five_wifi_icons() {
+        assert_eq!([0, 1, 2, 3, 4, 5, 9].map(bars_index), [0, 0, 1, 2, 3, 4, 4]);
+    }
 }
