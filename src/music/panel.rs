@@ -1,6 +1,7 @@
 //! The music panel: art, title, artist, seek bar and transport buttons, plus
 //! the closed island's live activity (art + equaliser) while playing.
 
+use crate::i18n::tr;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -64,7 +65,7 @@ const LYRIC_H: f32 = 44.0;
 /// The play buttons' centre, from the top of the controls column; the
 /// volume row sits under them.
 const CONTROLS_CY: f32 = 34.0;
-const NO_LYRICS: &str = "No lyrics for this track";
+const NO_LYRICS: &str = k!("No lyrics for this track");
 
 /// The note shown in place of lyrics once a lookup found none.
 fn lyric_note(on: bool, lines: Option<&Vec<LyricLine>>) -> Option<&'static str> {
@@ -182,22 +183,22 @@ fn draw_titles(p: &mut Painter, r: RectF, s: &MediaSnapshot, accent: Rgba, playi
     let theme = p.theme.clone();
     let mid = r.y + r.h / 2.0;
     let title = TextStyle { size: 18.0, weight: 700, color: theme.text, ..TextStyle::default() };
-    let name = if s.title.is_empty() { "Unknown title" } else { s.title.as_str() };
+    let name = if s.title.is_empty() { tr("Unknown title") } else { s.title.as_str() };
     p.text(name, RectF { y: mid - 32.0, h: 26.0, ..r }, &title);
     let artist = TextStyle { size: 13.5, weight: 600, color: accent, ..TextStyle::default() };
     let app = app_name(&s.app_id);
     // Browsers often send no artist: where it plays goes in its place, once.
     let (second, app_chip) = if s.artist.is_empty() { (app.as_str(), None) } else { (s.artist.as_str(), Some(app.as_str())) };
     p.text(second, RectF { y: mid - 5.0, h: 20.0, ..r }, &artist);
-    let Rgba(tr, tg, tb, _) = theme.text;
-    let faint = Rgba(tr, tg, tb, 0x16);
+    let Rgba(red, green, blue, _) = theme.text;
+    let faint = Rgba(red, green, blue, 0x16);
     let mut x = r.x;
     if let Some(app) = app_chip.filter(|a| !a.is_empty()) {
         x += chip(p, x, mid + 19.0, app, theme.subtext, faint) + 6.0;
     }
     if !playing {
         let Rgba(ar, ag, ab, _) = accent;
-        chip(p, x, mid + 19.0, "Paused", accent, Rgba(ar, ag, ab, 0x26));
+        chip(p, x, mid + 19.0, tr("Paused"), accent, Rgba(ar, ag, ab, 0x26));
     }
 }
 
@@ -551,7 +552,7 @@ impl Panel for MusicPanel {
             p.text(&next, RectF { x: area.x, y: y + 20.0, w: area.w, h: 18.0 }, &nx);
         } else if let Some(n) = note {
             let st = TextStyle { size: 12.0, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
-            p.text(n, RectF { x: area.x, y: times.y + 32.0, w: area.w, h: 18.0 }, &st);
+            p.text(tr(n), RectF { x: area.x, y: times.y + 32.0, w: area.w, h: 18.0 }, &st);
         }
     }
 
