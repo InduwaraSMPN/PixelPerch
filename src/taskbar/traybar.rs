@@ -321,35 +321,21 @@ impl Host {
                 (Some(_), _) => "Microphone in use".into(),
                 _ => "Microphone".into(),
             },
-            BarHit::Quick => quick_tip(self.link, self.volume, self.battery),
+            BarHit::Battery => String::new(),
+            BarHit::Wifi => match self.link {
+                Link::Wifi(_) => "Wi-Fi".into(),
+                Link::Wired => "Ethernet".into(),
+                Link::Offline => "Not connected".into(),
+            },
+            BarHit::Volume => match self.volume {
+                Some((_, true)) => "Muted".into(),
+                Some((level, _)) => format!("Volume {}%", (level.clamp(0.0, 1.0) * 100.0).round()),
+                None => "Volume".into(),
+            },
             BarHit::Desktop => "Show desktop".into(),
         };
         let Some(anchor) = self.bars[i].part_on_screen(part) else { return };
         let mon = self.bars[i].monitor.clone();
         self.tip.show(&self.dev, &self.text, &self.theme, &text, anchor, &mon, self.side);
-    }
-}
-
-/// The network, the volume and the battery, as the quick button's tip.
-fn quick_tip(link: Link, volume: Option<(f32, bool)>, battery: Option<(u8, bool)>) -> String {
-    let net = match link {
-        Link::Wifi(_) => "Wi-Fi".to_string(),
-        Link::Wired => "Ethernet".to_string(),
-        Link::Offline => "Not connected".to_string(),
-    };
-    let vol = volume.map(|(level, muted)| if muted { "Muted".to_string() } else { format!("Volume {}%", (level.clamp(0.0, 1.0) * 100.0).round()) });
-    let bat = battery.map(|(pct, charging)| if charging { format!("Battery {pct}%, charging") } else { format!("Battery {pct}%") });
-    [Some(net), vol, bat].into_iter().flatten().collect::<Vec<_>>().join(" · ")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_quick_button_tip_names_the_network_volume_and_battery() {
-        assert_eq!(quick_tip(Link::Wifi(4), Some((0.16, false)), Some((76, false))), "Wi-Fi · Volume 16% · Battery 76%");
-        assert_eq!(quick_tip(Link::Wired, Some((0.5, true)), Some((40, true))), "Ethernet · Muted · Battery 40%, charging");
-        assert_eq!(quick_tip(Link::Offline, None, None), "Not connected");
     }
 }
