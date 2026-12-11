@@ -127,6 +127,21 @@ mod tests {
         assert_eq!(pick_new(&[7], &[7, 9]), Some(9));
     }
 
+    /// Opens Windows' panel on screen and closes it; prints counts only.
+    #[test]
+    #[ignore]
+    fn live_quick_panel_opens_focused_and_closes() {
+        assert!(!is_open(), "the panel must start closed");
+        toggle(false);
+        std::thread::sleep(Duration::from_millis(2500));
+        let open = panels();
+        let front = unsafe { GetForegroundWindow() }.0 as isize;
+        println!("open={} front_is_panel={}", open.len(), open.contains(&front));
+        toggle(true);
+        std::thread::sleep(Duration::from_millis(1000));
+        println!("open_after_close={}", panels().len());
+    }
+
     #[test]
     fn esc_is_sent_only_when_the_panel_is_in_front() {
         assert!(esc_is_safe(5, 5));

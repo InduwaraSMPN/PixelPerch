@@ -174,6 +174,29 @@ thread_local! {
     static CREATED_MSG: u32 = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
 }
 
+/// Win+X: Windows' quick link menu, what its own Start gives on a right-click.
+const WIN_X: [u16; 2] = [VK_LWIN.0, b'X' as u16];
+
+/// What a right-click on the dock opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RightMenu {
+    WinX,
+    Task(usize),
+    Tray(usize),
+    Nothing,
+    Dock,
+}
+
+fn right_menu(hit: Option<BarHit>) -> RightMenu {
+    match hit {
+        Some(BarHit::Start) => RightMenu::WinX,
+        Some(BarHit::Task(g)) => RightMenu::Task(g),
+        Some(BarHit::Tray(k)) => RightMenu::Tray(k),
+        Some(BarHit::More) => RightMenu::Nothing,
+        _ => RightMenu::Dock,
+    }
+}
+
 /// Explorer's taskbar may have changed: it is new, or the space it holds is.
 fn is_explorer_news(msg: u32, wp: WPARAM) -> bool {
     (msg != 0 && msg == CREATED_MSG.with(|m| *m))
@@ -1060,11 +1083,12 @@ impl Host {
             WM_RBUTTONUP => {
                 self.tip.hide();
                 let (x, y) = point(lp);
-                match self.bars[i].hit(x, y) {
-                    Some(BarHit::Task(g)) => self.task_menu(i, g),
-                    Some(BarHit::Tray(k)) => self.click_tray(k, msg),
-                    Some(BarHit::More) => {}
-                    _ => self.dock_menu(i, x, y),
+                match right_menu(self.bars[i].hit(x, y)) {
+                    RightMenu::WinX => send_keys(&WIN_X),
+                    RightMenu::Task(g) => self.task_menu(i, g),
+                    RightMenu::Tray(k) => self.click_tray(k, msg),
+                    RightMenu::Nothing => {}
+                    RightMenu::Dock => self.dock_menu(i, x, y),
                 }
             }
             WM_TIMER if wp.0 == TIMER_CLOCK => self.tick(),
@@ -1171,6 +1195,16 @@ impl Drop for Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn right_click_on_start_opens_windows_quick_link_menu() {
+        assert_eq!(right_menu(Some(BarHit::Start)), RightMenu::WinX);
+        assert_eq!(right_menu(Some(BarHit::Task(2))), RightMenu::Task(2));
+        assert_eq!(right_menu(Some(BarHit::More)), RightMenu::Nothing);
+        assert_eq!(right_menu(None), RightMenu::Dock, "an empty part keeps the dock's menu");
+        assert_eq!(right_menu(Some(BarHit::Clock)), RightMenu::Dock);
+        assert_eq!(WIN_X, [VK_LWIN.0, b'X' as u16]);
+    }
 
     #[test]
     fn the_wheel_turns_the_volume_two_percent_a_notch() {
