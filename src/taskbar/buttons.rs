@@ -95,10 +95,14 @@ fn task_lines(pinned: bool, windows: usize, end_task: bool) -> Vec<TaskLine> {
     v
 }
 
-/// Whether "End task" is on in Windows (Settings, System, For developers).
+/// Whether "End task" is on in Windows (Settings, System, Advanced or For
+/// developers). Newer Windows keeps it a key deeper than older.
 fn windows_offers_end_task() -> bool {
+    use crate::controls::registry::read_number;
     use windows::core::w;
-    crate::controls::registry::read_number(w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"), w!("TaskbarEndTask")) == Some(1)
+    let name = w!("TaskbarEndTask");
+    let now = read_number(w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings"), name);
+    now.or_else(|| read_number(w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"), name)) == Some(1)
 }
 
 /// The programs to end, each once, from the app's windows' (process id,

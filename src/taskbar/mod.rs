@@ -11,6 +11,7 @@
 //! the outer call returns.
 
 
+mod appbar;
 pub mod badges;
 pub mod bar;
 mod buttons;
@@ -66,7 +67,8 @@ use windows::core::w;
 
 use crate::config::{BatteryOpens, Config, TaskbarCfg, Theme};
 use crate::controls::system::send_keys;
-use crate::events::{AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_NUMBER, WM_APP_TASKS};
+use crate::events::{AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_APPBAR, WM_APP_NUMBER, WM_APP_TASKS};
+use windows::Win32::UI::Shell::ABN_POSCHANGED;
 use crate::layout::RectI;
 use crate::log;
 use crate::monitors::{self, MonitorInfo};
@@ -169,7 +171,9 @@ thread_local! {
 
 /// Explorer's taskbar may have changed: it is new, or the space it holds is.
 fn is_explorer_news(msg: u32, wp: WPARAM) -> bool {
-    (msg != 0 && msg == CREATED_MSG.with(|m| *m)) || (msg == WM_SETTINGCHANGE && wp.0 as u32 == SPI_SETWORKAREA.0)
+    (msg != 0 && msg == CREATED_MSG.with(|m| *m))
+        || (msg == WM_SETTINGCHANGE && wp.0 as u32 == SPI_SETWORKAREA.0)
+        || (msg == WM_APP_APPBAR && wp.0 as u32 == ABN_POSCHANGED)
 }
 
 struct Host {
@@ -528,11 +532,17 @@ impl Host {
             return;
         }
         let stays = self.cfg.keeps_room();
-        let here: Vec<RectI> = self.bars.iter().filter(|_| stays).map(|b| b.area).collect();
+        // Windows keeps a staying dock's strip itself; only if it refuses
+        // do we set the work area for that dock (issue #11's flicker).
+        for b in &mut self.bars {
+            b.appbar = appbar::apply(b.hwnd, b.side, b.appbar, stays.then_some(b.area));
+        }
+        let ours: Vec<RectI> = self.bars.iter().filter_map(|b| b.appbar).collect();
+        let here: Vec<RectI> = self.bars.iter().filter(|b| stays && b.appbar.is_none()).map(|b| b.area).collect();
         let mut gone = explorer::hidden_tray_rects();
         gone.append(&mut self.held);
         let now = buttons::now_ms();
-        let held_back = workarea::keep(&gone, &here, &mut self.work_guard, now);
+        let held_back = workarea::keep(&gone, &here, &ours, &mut self.work_guard, now);
         self.held = here;
         if held_back && let Some(b) = self.bars.first() {
             let wait = self.work_guard.opens_in(now).max(1).min(u32::MAX as u64) as u32;
@@ -550,6 +560,12 @@ impl Host {
             log::debug("taskbar: Explorer restarted");
             self.explorer = now;
             self.explorer_looks = EXPLORER_LOOKS;
+            // The app bars it kept went with the old one.
+            for b in &mut self.bars {
+                if b.appbar.take().is_some() {
+                    appbar::remove(b.hwnd);
+                }
+            }
             // The marker on disk still says what to put back.
             if self.mode == Mode::Real {
                 let hidden = explorer::hide().map_err(|e| log::debug(&format!("taskbar: {e}"))).ok();

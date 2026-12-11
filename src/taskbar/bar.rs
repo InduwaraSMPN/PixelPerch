@@ -186,6 +186,8 @@ pub struct Bar {
     scene: Option<BarScene>,
     /// The strip the dock has along its edge (physical px).
     pub area: RectI,
+    /// The strip Windows holds for this dock as an app bar, if any.
+    pub appbar: Option<RectI>,
     /// Where the window is (physical px); longer than `dock` while it shrinks.
     pub rect: RectI,
     /// Where the window was when its parts were laid out: `hits` count from
@@ -345,6 +347,7 @@ impl Bar {
             lens: Lens::default(),
             scene: None,
             area,
+            appbar: None,
             rect: first,
             laid: first,
             dock: None,
@@ -734,6 +737,9 @@ fn cell_on_screen(window: RectI, cell: RectF, scale: f32) -> RectI {
 
 impl Drop for Bar {
     fn drop(&mut self) {
+        if self.appbar.take().is_some() {
+            super::appbar::remove(self.hwnd);
+        }
         drop::refuse(self.hwnd);
         unsafe {
             let _ = DestroyWindow(self.hwnd);
