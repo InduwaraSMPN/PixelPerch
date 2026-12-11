@@ -59,12 +59,12 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{TME_HOVER, TME_LEAVE, TRACKMOU
 
 use windows::Win32::UI::WindowsAndMessaging::{
     DEVICE_NOTIFY_WINDOW_HANDLE, HSHELL_GETMINRECT, HWND_BROADCAST, KillTimer, PBT_POWERSETTINGCHANGE, PostMessageW, RegisterWindowMessageW, SPI_SETWORKAREA, SetTimer, WM_CLOSE, WM_SETTINGCHANGE, WM_LBUTTONUP, WM_MBUTTONUP,
-    WM_CAPTURECHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_POWERBROADCAST, WM_RBUTTONUP, WM_TIMER,
+    WM_CAPTURECHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_POWERBROADCAST, WM_RBUTTONUP, WM_TIMER,
 };
 
 use windows::core::w;
 
-use crate::config::{BarHide, BatteryOpens, Config, TaskbarCfg, Theme};
+use crate::config::{BatteryOpens, Config, TaskbarCfg, Theme};
 use crate::controls::system::send_keys;
 use crate::events::{AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_NUMBER, WM_APP_TASKS};
 use crate::layout::RectI;
@@ -517,7 +517,7 @@ impl Host {
         if self.mode != Mode::Real {
             return;
         }
-        let stays = self.cfg.hiding() == BarHide::Off;
+        let stays = self.cfg.keeps_room();
         let here: Vec<RectI> = self.bars.iter().filter(|_| stays).map(|b| b.area).collect();
         let mut gone = explorer::hidden_tray_rects();
         gone.append(&mut self.held);
@@ -599,6 +599,7 @@ impl Host {
             tray,
             chevron,
             desktop: self.cfg.desktop,
+            desktop_line: self.cfg.desktop_line,
         }
     }
 
@@ -1001,6 +1002,7 @@ impl Host {
                     self.launch_group(&group);
                 }
             }
+            WM_MOUSEWHEEL if self.cfg.wheel_volume => turn_volume((wp.0 >> 16) as u16 as i16),
             WM_RBUTTONUP => {
                 self.tip.hide();
                 let (x, y) = point(lp);
@@ -1044,6 +1046,24 @@ impl Host {
         }
         self.bars[i].show_hover(part, &self.theme);
         self.peek_follows(i, part);
+    }
+}
+
+/// How much one notch of the wheel turns the volume, as on Windows' own icon.
+const VOLUME_PER_NOTCH: f32 = 0.02;
+const WHEEL_NOTCH: f32 = 120.0;
+
+/// The speaker level after the wheel turned by `delta`.
+fn volume_after_wheel(level: f32, delta: i16) -> f32 {
+    (level + f32::from(delta) / WHEEL_NOTCH * VOLUME_PER_NOTCH).clamp(0.0, 1.0)
+}
+
+/// The wheel turned over the dock; the island shows the new level.
+fn turn_volume(delta: i16) {
+    let Ok(audio) = crate::controls::audio::Audio::new() else { return };
+    let Some((level, _)) = audio.volume() else { return };
+    if let Err(e) = audio.set_volume(volume_after_wheel(level, delta)) {
+        log::debug(&format!("taskbar: volume from the wheel failed: {e}"));
     }
 }
 
@@ -1097,6 +1117,17 @@ impl Drop for Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wheel_turns_the_volume_two_percent_a_notch() {
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        assert!(near(volume_after_wheel(0.5, 120), 0.52));
+        assert!(near(volume_after_wheel(0.5, -240), 0.46));
+        // A touchpad's small steps move it as far as the fingers go.
+        assert!(near(volume_after_wheel(0.5, 30), 0.505));
+        assert_eq!(volume_after_wheel(0.99, 120), 1.0);
+        assert_eq!(volume_after_wheel(0.01, -120), 0.0);
+    }
 
     #[test]
     fn preview_never_hides_windows_taskbar() {

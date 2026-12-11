@@ -215,6 +215,7 @@ LibreOffice couldn't convert that file
 LibreOffice isn't there any more
 LibreOffice took too long
 Light
+Line on Show desktop
 Links
 Live captions
 Loading controls…
@@ -398,6 +399,7 @@ Screens
 Screenshot
 Screenshot key
 Screenshot taken
+Scroll over the dock to turn the volume
 Search
 Search key
 Search on the dock
@@ -465,6 +467,7 @@ That kind of file can't be converted
 That link gives a web page, not a calendar: copy the secret (iCal) address.
 That picture couldn't be written
 That time is over
+The closed island stays a thin line; hover it to see the music
 The dock sits in the middle of this edge
 The last ones show here
 The link didn't answer: check the internet connection, or copy it again.
@@ -486,6 +489,7 @@ There is no wallpaper of your own to go back to
 These never pop up
 Thin line
 Thin line thickness
+Thin line while music plays
 This file can't be made into that format
 This file can't be read: {}
 This file couldn't be converted
@@ -534,6 +538,7 @@ Violet
 Voice access
 Volume
 Volume mixer
+Volume with the wheel
 Wait for this one first
 Wallpaper
 Wallpapers
@@ -566,6 +571,7 @@ Windows didn't change the mobile hotspot
 Windows didn't take the certificate
 Windows didn't take the picture
 Windows didn't turn {} on
+Windows go under the dock
 Windows has no support for this file's format
 Windows hasn't found your Bluetooth devices. If its own Bluetooth page keeps searching too, Windows can look for the problem.
 Windows kept {} on
@@ -575,8 +581,10 @@ Windows refused the change ({})
 Windows' folder wasn't found
 Windows' picture support is missing
 Windows' search isn't running, so files are left out
+With Auto-hide off: maximised windows fill the screen
 With Auto-hide on
 With more than one screen
+Without it, the strip lights up only under the pointer
 Working on it…
 Write something down…
 W{}

@@ -627,3 +627,11 @@ under 1 min	1분 미만
 {}m	{}분
 Open network	개방형 네트워크
 Clear sky	맑음
+Thin line while music plays	음악 재생 중에도 얇은 선
+The closed island stays a thin line; hover it to see the music	닫힌 아일랜드가 얇은 선으로 유지됩니다. 포인터를 올리면 음악이 보입니다
+Windows go under the dock	창이 독 아래까지 확장
+With Auto-hide off: maximised windows fill the screen	자동 숨기기가 꺼져 있을 때: 최대화된 창이 화면 전체를 채웁니다
+Line on Show desktop	바탕 화면 보기의 선
+Without it, the strip lights up only under the pointer	끄면 포인터를 올렸을 때만 표시됩니다
+Volume with the wheel	휠로 볼륨 조절
+Scroll over the dock to turn the volume	독 위에서 스크롤하여 볼륨을 조절합니다

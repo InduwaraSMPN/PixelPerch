@@ -631,7 +631,8 @@ impl App {
     /// The size the island takes while closed.
     fn rest_size(&self) -> SizeClass {
         let live = self.panels.iter().any(|p| p.live().is_some());
-        rest_size(self.presence, live, self.cfg.current.island.idle)
+        let island = &self.cfg.current.island;
+        rest_size(self.presence, live, island.idle, island.music_line)
     }
 
     /// Whether music started or ended while closed, for another size.

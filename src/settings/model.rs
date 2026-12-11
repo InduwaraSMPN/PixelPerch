@@ -157,6 +157,11 @@ pub fn pages() -> Vec<Page> {
                         },
                     },
                 ).apart(),
+                row(
+                    k!("Thin line while music plays"),
+                    k!("The closed island stays a thin line; hover it to see the music"),
+                    toggle("island", "music_line", |c| c.island.music_line),
+                ),
                 row(k!("Language"), k!("Of the words in the island, the dock and Settings"), Control::Language),
             ],
         },
@@ -270,6 +275,7 @@ pub fn pages() -> Vec<Page> {
                         },
                     },
                 ),
+                row(k!("Windows go under the dock"), k!("With Auto-hide off: maximised windows fill the screen"), toggle("taskbar", "under", |c| c.taskbar.under)),
                 row(
                     k!("Screens"),
                     "",
@@ -310,7 +316,9 @@ pub fn pages() -> Vec<Page> {
                     },
                 ),
                 row(k!("Clock on the dock"), k!("The notch already shows the time when nothing is playing"), toggle("taskbar", "clock", |c| c.taskbar.clock)),
+                row(k!("Volume with the wheel"), k!("Scroll over the dock to turn the volume"), toggle("taskbar", "wheel_volume", |c| c.taskbar.wheel_volume)),
                 row(k!("Show desktop"), k!("A thin strip at the end of the dock"), toggle("taskbar", "desktop", |c| c.taskbar.desktop)),
+                row(k!("Line on Show desktop"), k!("Without it, the strip lights up only under the pointer"), toggle("taskbar", "desktop_line", |c| c.taskbar.desktop_line)),
                 row(k!("Icon zoom"), k!("Icons grow under the pointer"), toggle("taskbar", "zoom", |c| c.taskbar.zoom)).apart(),
                 row(
                     k!("Animation speed"),
@@ -508,7 +516,10 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(keys, ["enabled", "shape", "edge", "autohide", "hide", "monitors", "apps", "badges", "search", "mic", "battery", "clock", "desktop", "zoom", "speed", "height", "icons", "gap"]);
+        assert_eq!(
+            keys,
+            ["enabled", "shape", "edge", "autohide", "hide", "under", "monitors", "apps", "badges", "search", "mic", "battery", "clock", "wheel_volume", "desktop", "desktop_line", "zoom", "speed", "height", "icons", "gap"]
+        );
     }
 
     #[test]
@@ -538,7 +549,7 @@ mod tests {
 
     #[test]
     fn rows_are_grouped_into_cards() {
-        assert_eq!(cards_of("General"), [0..2, 2..6, 6..7, 7..8]);
+        assert_eq!(cards_of("General"), [0..2, 2..6, 6..8, 8..9]);
         // The theme cards stand alone; sizes and corners each have their own card.
         assert_eq!(cards_of("Appearance"), [0..1, 1..3, 3..7, 7..10]);
         let behaviour = cards_of("Behaviour");

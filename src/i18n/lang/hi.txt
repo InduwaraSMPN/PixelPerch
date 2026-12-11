@@ -627,3 +627,11 @@ under 1 min	1 मिनट से कम
 {}m	{}मि
 Open network	खुला नेटवर्क
 Clear sky	साफ़ आसमान
+Thin line while music plays	संगीत चलते समय पतली लाइन
+The closed island stays a thin line; hover it to see the music	बंद आइलैंड पतली लाइन ही रहता है; संगीत देखने के लिए पॉइंटर ले जाएँ
+Windows go under the dock	विंडो डॉक के नीचे तक जाएँ
+With Auto-hide off: maximised windows fill the screen	स्वतः छिपाएँ बंद होने पर: अधिकतम विंडो पूरी स्क्रीन भरती हैं
+Line on Show desktop	डेस्कटॉप दिखाएँ पर लाइन
+Without it, the strip lights up only under the pointer	इसके बिना पट्टी सिर्फ़ पॉइंटर के नीचे चमकती है
+Volume with the wheel	व्हील से वॉल्यूम
+Scroll over the dock to turn the volume	वॉल्यूम बदलने के लिए डॉक पर स्क्रॉल करें

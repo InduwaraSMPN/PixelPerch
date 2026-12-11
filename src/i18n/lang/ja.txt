@@ -627,3 +627,11 @@ under 1 min	1 分未満
 {}m	{}分
 Open network	オープン ネットワーク
 Clear sky	快晴
+Thin line while music plays	音楽再生中も細い線
+The closed island stays a thin line; hover it to see the music	閉じたアイランドは細い線のままです。ポインターを合わせると音楽が表示されます
+Windows go under the dock	ウィンドウをドックの下まで広げる
+With Auto-hide off: maximised windows fill the screen	自動的に隠すがオフのとき: 最大化したウィンドウが画面全体に広がります
+Line on Show desktop	デスクトップの表示の線
+Without it, the strip lights up only under the pointer	オフにすると、ポインターを合わせたときだけ光ります
+Volume with the wheel	ホイールで音量調節
+Scroll over the dock to turn the volume	ドックの上でスクロールして音量を変えます

@@ -627,3 +627,11 @@ under 1 min	менее 1 мин
 {}m	{} мин
 Open network	Открытая сеть
 Clear sky	Ясно
+Thin line while music plays	Тонкая линия во время музыки
+The closed island stays a thin line; hover it to see the music	Закрытый остров остаётся тонкой линией; наведите указатель, чтобы увидеть музыку
+Windows go under the dock	Окна заходят под док
+With Auto-hide off: maximised windows fill the screen	При выключенном автоскрытии: развернутые окна занимают весь экран
+Line on Show desktop	Линия на «Показать рабочий стол»
+Without it, the strip lights up only under the pointer	Без неё полоса подсвечивается только под указателем
+Volume with the wheel	Громкость колёсиком
+Scroll over the dock to turn the volume	Прокрутите над доком, чтобы изменить громкость

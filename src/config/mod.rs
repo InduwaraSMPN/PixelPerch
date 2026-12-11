@@ -146,6 +146,8 @@ pub struct IslandCfg {
     /// The closed island in its theme's colour, solid: what is behind it
     /// doesn't show through (the music's colour still does).
     pub solid: bool,
+    /// The closed island stays a thin line while music plays too.
+    pub music_line: bool,
 }
 
 impl Default for IslandCfg {
@@ -167,6 +169,7 @@ impl Default for IslandCfg {
             slim_w: 120.0,
             slim_h: 6.0,
             solid: false,
+            music_line: false,
         }
     }
 }
@@ -438,6 +441,9 @@ pub struct TaskbarCfg {
     pub edge: BarEdge,
     /// Off: the dock stays, and maximised windows stop beside it.
     pub autohide: bool,
+    /// With `autohide` off: maximised windows fill the screen, and the dock
+    /// floats over them.
+    pub under: bool,
     /// When it hides, with `autohide` on.
     pub hide: BarHide,
     pub apps: BarApps,
@@ -449,6 +455,8 @@ pub struct TaskbarCfg {
     pub speed: BarSpeed,
     /// A thin strip at the end that shows the desktop.
     pub desktop: bool,
+    /// The short line on that strip; it lights up under the pointer either way.
+    pub desktop_line: bool,
     /// The button for Windows' search, after Start.
     pub search: bool,
     /// The microphone's button; a click opens its settings.
@@ -457,6 +465,8 @@ pub struct TaskbarCfg {
     pub battery: BatteryOpens,
     /// The time and date on the dock too (the notch shows them when idle).
     pub clock: bool,
+    /// The mouse wheel over the dock turns the volume.
+    pub wheel_volume: bool,
     /// Dock thickness in DIPs (32..=72): its height, or its width on a side edge.
     pub height: f32,
     /// Gap between the dock and the screen edge in DIPs (0..=24).
@@ -477,16 +487,19 @@ impl Default for TaskbarCfg {
             shape: BarShape::Notch,
             edge: BarEdge::Auto,
             autohide: true,
+            under: false,
             hide: BarHide::Maximized,
             apps: BarApps::All,
             badges: true,
             zoom: true,
             speed: BarSpeed::Normal,
             desktop: false,
+            desktop_line: true,
             search: true,
             mic: true,
             battery: BatteryOpens::Island,
             clock: false,
+            wheel_volume: false,
             height: 48.0,
             gap: 8.0,
             icons: 100.0,
@@ -496,6 +509,12 @@ impl Default for TaskbarCfg {
 }
 
 impl TaskbarCfg {
+    /// Whether maximised windows stop beside the dock: it stays, and isn't
+    /// floated over them.
+    pub fn keeps_room(&self) -> bool {
+        self.hiding() == BarHide::Off && !self.under
+    }
+
     pub fn hiding(&self) -> BarHide {
         if self.autohide { self.hide } else { BarHide::Off }
     }
@@ -830,6 +849,25 @@ speed = \"quick\"
         assert_eq!((c.taskbar.monitors, c.taskbar.gap), (BarMonitors::Primary, 4.0));
         assert_eq!(c.taskbar.height_dip(), 72.0);
         assert_eq!(c.taskbar.pinned, Some(vec!["C:\\x.exe".to_string()]));
+    }
+
+    #[test]
+    fn the_new_dock_and_island_options_default_to_todays_look() {
+        let d = parse("").unwrap();
+        assert!(d.taskbar.desktop_line, "Show desktop keeps its line");
+        assert!(!d.taskbar.under, "maximised windows stop beside a dock that stays");
+        assert!(!d.taskbar.wheel_volume, "the wheel over the dock does nothing");
+        assert!(!d.island.music_line, "music shows on the closed island");
+        let c = parse("[taskbar]\ndesktop_line = false\nunder = true\nwheel_volume = true\n[island]\nmusic_line = true").unwrap();
+        assert!(!c.taskbar.desktop_line && c.taskbar.under && c.taskbar.wheel_volume && c.island.music_line);
+    }
+
+    #[test]
+    fn only_a_dock_that_stays_and_is_not_floated_over_keeps_room() {
+        let room = |toml: &str| parse(toml).unwrap().taskbar.keeps_room();
+        assert!(!room(""), "auto-hide gives windows the whole screen");
+        assert!(room("[taskbar]\nautohide = false"));
+        assert!(!room("[taskbar]\nautohide = false\nunder = true"));
     }
 
     #[test]

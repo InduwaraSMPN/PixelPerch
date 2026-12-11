@@ -48,7 +48,9 @@ pub struct Seen {
 /// What covers a screen showing `windows` (front one first) whose dock
 /// lies on `dock`.
 pub fn cover_of(windows: &[Seen], screen: RectI, dock: RectI, mode: BarHide) -> Cover {
-    let fills = |w: &Seen| !w.maximised && is_fullscreen(w.rect, screen, &w.class);
+    // A maximised window with a frame hangs a few pixels over every edge; one
+    // that is exactly the screen has none, as borderless games are.
+    let fills = |w: &Seen| is_fullscreen(w.rect, screen, &w.class) && (!w.maximised || w.rect == screen);
     // What is behind the desktop can't be seen.
     let windows = windows.split(|w| is_desktop(&w.class)).next().unwrap_or_default();
     if windows.first().is_some_and(fills) {
@@ -148,6 +150,15 @@ mod tests {
         assert_eq!(cover(&[small.clone()], BarHide::Maximized), Cover::Clear);
         assert_eq!(cover(&[small, max.clone()], BarHide::Maximized), Cover::Window);
         assert_eq!(cover(&[max], BarHide::Off), Cover::Clear);
+    }
+
+    #[test]
+    fn a_borderless_game_maximised_to_exactly_the_screen_removes_the_dock_in_every_mode() {
+        // No frame to hang over the edges: it is the whole screen, as a game is.
+        let game = win(SCREEN, true, false);
+        for mode in [BarHide::Off, BarHide::Maximized, BarHide::Always] {
+            assert_eq!(cover(&[game.clone()], mode), Cover::Fullscreen, "{mode:?}");
+        }
     }
 
     #[test]

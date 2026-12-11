@@ -627,3 +627,11 @@ under 1 min	unter 1 Min.
 {}m	{} Min.
 Open network	Offenes Netzwerk
 Clear sky	Klar
+Thin line while music plays	Dünne Linie, während Musik läuft
+The closed island stays a thin line; hover it to see the music	Die geschlossene Insel bleibt eine dünne Linie; zeigen Sie darauf, um die Musik zu sehen
+Windows go under the dock	Fenster reichen unter das Dock
+With Auto-hide off: maximised windows fill the screen	Ohne automatisches Ausblenden: maximierte Fenster füllen den ganzen Bildschirm
+Line on Show desktop	Linie bei Desktop anzeigen
+Without it, the strip lights up only under the pointer	Ohne sie leuchtet der Streifen nur unter dem Zeiger auf
+Volume with the wheel	Lautstärke mit dem Mausrad
+Scroll over the dock to turn the volume	Über dem Dock scrollen, um die Lautstärke zu ändern

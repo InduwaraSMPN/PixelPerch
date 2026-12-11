@@ -155,6 +155,8 @@ pub struct BarScene {
     pub chevron: Option<bool>,
     /// With the "Show desktop" strip at the end.
     pub desktop: bool,
+    /// Its short line; without it the strip shows only under the pointer.
+    pub desktop_line: bool,
 }
 
 /// One app's button.
@@ -846,7 +848,7 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
     if let (Some(cell), Some(now)) = (parts.clock, &scene.clock) {
         clock(p, cell, theme, now);
     }
-    if let Some(cell) = parts.desktop {
+    if let Some(cell) = parts.desktop.filter(|_| scene.desktop_line) {
         p.round_rect(desktop_mark(cell, side), 1.0, faint);
     }
 }
@@ -1214,6 +1216,7 @@ mod tests {
                 tray: Vec::new(),
                 chevron: Some(false),
                 desktop: true,
+                desktop_line: true,
             };
             let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0 };
             paint(p, &parts, RectF { x: 0.0, y: h - thick, w, h: thick }, &scene, &look);

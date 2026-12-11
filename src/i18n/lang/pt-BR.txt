@@ -627,3 +627,11 @@ under 1 min	menos de 1 min
 {}m	{}min
 Open network	Rede aberta
 Clear sky	Céu limpo
+Thin line while music plays	Linha fina enquanto toca música
+The closed island stays a thin line; hover it to see the music	A ilha fechada continua uma linha fina; passe o ponteiro para ver a música
+Windows go under the dock	Janelas passam sob o dock
+With Auto-hide off: maximised windows fill the screen	Com Ocultar automaticamente desativado: janelas maximizadas ocupam a tela inteira
+Line on Show desktop	Linha no Mostrar área de trabalho
+Without it, the strip lights up only under the pointer	Sem ela, a faixa só se acende sob o ponteiro
+Volume with the wheel	Volume com a roda do mouse
+Scroll over the dock to turn the volume	Role sobre o dock para mudar o volume
