@@ -635,3 +635,4 @@ Line on Show desktop	바탕 화면 보기의 선
 Without it, the strip lights up only under the pointer	끄면 포인터를 올렸을 때만 표시됩니다
 Volume with the wheel	휠로 볼륨 조절
 Scroll over the dock to turn the volume	독 위에서 스크롤하여 볼륨을 조절합니다
+End task	작업 끝내기

@@ -635,3 +635,4 @@ Line on Show desktop	Línea en Mostrar escritorio
 Without it, the strip lights up only under the pointer	Sin ella, la franja solo se ilumina bajo el puntero
 Volume with the wheel	Volumen con la rueda
 Scroll over the dock to turn the volume	Desplázate sobre el dock para cambiar el volumen
+End task	Finalizar tarea

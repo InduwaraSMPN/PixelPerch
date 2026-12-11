@@ -635,3 +635,4 @@ Line on Show desktop	显示桌面上的线条
 Without it, the strip lights up only under the pointer	关闭后，该区域仅在指针经过时亮起
 Volume with the wheel	用滚轮调节音量
 Scroll over the dock to turn the volume	在程序坞上滚动以调节音量
+End task	结束任务

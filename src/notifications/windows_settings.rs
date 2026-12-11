@@ -1,9 +1,9 @@
 //! What Windows' own notification settings allow for an app, so what the
 //! person turned off there stays off on the island too.
 
-use windows::Win32::Foundation::ERROR_SUCCESS;
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::core::{HSTRING, PCWSTR, w};
+
+use crate::controls::registry::read_number;
 
 /// Where Windows keeps them, one key per app under it.
 const SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
@@ -43,10 +43,7 @@ pub fn for_app(aumid: &str) -> Allowed {
 }
 
 fn number(key: &HSTRING, name: PCWSTR) -> Option<u32> {
-    let mut v = 0u32;
-    let mut len = 4u32;
-    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, None, Some((&mut v as *mut u32).cast()), Some(&mut len)) };
-    (r == ERROR_SUCCESS).then_some(v)
+    read_number(PCWSTR(key.as_ptr()), name)
 }
 
 #[cfg(test)]

@@ -122,6 +122,7 @@ Duplicate
 Dynamic Island and dock
 Empty pill
 End
+End task
 Energy saver
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes
 Events from the calendars you use

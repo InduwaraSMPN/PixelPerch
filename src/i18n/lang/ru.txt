@@ -635,3 +635,4 @@ Line on Show desktop	Линия на «Показать рабочий стол�
 Without it, the strip lights up only under the pointer	Без неё полоса подсвечивается только под указателем
 Volume with the wheel	Громкость колёсиком
 Scroll over the dock to turn the volume	Прокрутите над доком, чтобы изменить громкость
+End task	Снять задачу

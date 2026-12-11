@@ -635,3 +635,4 @@ Line on Show desktop	डेस्कटॉप दिखाएँ पर ला�
 Without it, the strip lights up only under the pointer	इसके बिना पट्टी सिर्फ़ पॉइंटर के नीचे चमकती है
 Volume with the wheel	व्हील से वॉल्यूम
 Scroll over the dock to turn the volume	वॉल्यूम बदलने के लिए डॉक पर स्क्रॉल करें
+End task	कार्य समाप्त करें

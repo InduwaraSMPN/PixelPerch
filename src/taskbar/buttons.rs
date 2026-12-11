@@ -32,6 +32,8 @@ const LARGE_PX: i32 = 48;
 const MAX_ROWS: usize = 12;
 /// Segoe Fluent Icons' close glyph.
 const GLYPH_CLOSE: char = '\u{E8BB}';
+/// "End task": a stop sign.
+const GLYPH_END: char = '\u{E71A}';
 const CLOSE_SIZE: f32 = 10.0;
 const ROW_TEXT: f32 = 13.0;
 const ROW_INDENT: f32 = 12.0;
@@ -53,6 +55,8 @@ enum TaskLine {
     Unpin,
     CloseOne,
     CloseAll,
+    /// Ends the app's programs, as Windows' taskbar can.
+    EndTask,
 }
 
 impl TaskLine {
@@ -62,6 +66,7 @@ impl TaskLine {
             TaskLine::Unpin => k!("Unpin from taskbar"),
             TaskLine::CloseOne => k!("Close window"),
             TaskLine::CloseAll => k!("Close all windows"),
+            TaskLine::EndTask => k!("End task"),
         }
     }
 
@@ -70,17 +75,61 @@ impl TaskLine {
             TaskLine::Pin => GLYPH_PIN,
             TaskLine::Unpin => GLYPH_UNPIN,
             TaskLine::CloseOne | TaskLine::CloseAll => GLYPH_CLOSE,
+            TaskLine::EndTask => GLYPH_END,
         }
     }
 }
 
-/// An app's menu: pin or unpin, and close what is open.
-fn task_lines(pinned: bool, windows: usize) -> Vec<TaskLine> {
+/// An app's menu: pin or unpin, and close what is open; with `end_task`
+/// (Windows' own switch for it), end it too.
+fn task_lines(pinned: bool, windows: usize, end_task: bool) -> Vec<TaskLine> {
     let pin = if pinned { TaskLine::Unpin } else { TaskLine::Pin };
-    match windows {
+    let mut v = match windows {
         0 => vec![pin],
         1 => vec![pin, TaskLine::CloseOne],
         _ => vec![pin, TaskLine::CloseAll],
+    };
+    if windows > 0 && end_task {
+        v.push(TaskLine::EndTask);
+    }
+    v
+}
+
+/// Whether "End task" is on in Windows (Settings, System, For developers).
+fn windows_offers_end_task() -> bool {
+    use windows::core::w;
+    crate::controls::registry::read_number(w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"), w!("TaskbarEndTask")) == Some(1)
+}
+
+/// The programs to end, each once, from the app's windows' (process id,
+/// program path). Never PixelPerch (`own`), and never Explorer: that would
+/// take the desktop and taskbar down; its windows are closed instead.
+fn to_end(running: &[(u32, &str)], own: u32) -> Vec<u32> {
+    let mut v: Vec<u32> = Vec::new();
+    for &(pid, exe) in running {
+        let explorer = exe.rsplit('\\').next().is_some_and(|n| n.eq_ignore_ascii_case("explorer.exe"));
+        if pid != 0 && pid != own && !explorer && !v.contains(&pid) {
+            v.push(pid);
+        }
+    }
+    v
+}
+
+/// Ends a program the person asked to end. Fails quietly for ones running
+/// as administrator.
+fn end_program(pid: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+    unsafe {
+        match OpenProcess(PROCESS_TERMINATE, false, pid) {
+            Ok(h) => {
+                if let Err(e) = TerminateProcess(h, 1) {
+                    log::debug(&format!("taskbar: end task failed: {e}"));
+                }
+                let _ = CloseHandle(h);
+            }
+            Err(e) => log::debug(&format!("taskbar: end task not allowed: {e}")),
+        }
     }
 }
 
@@ -107,6 +156,7 @@ fn icon_order(pin: Option<String>, entry: Option<String>, exe: &str, own_exe: &s
 pub(super) enum MenuCmd {
     TogglePin(String),
     CloseAll(String),
+    EndTask(String),
     Open(String),
     Run(TrayCommand),
     SetAutohide(bool),
@@ -332,7 +382,7 @@ impl Host {
     pub(super) fn task_menu(&mut self, i: usize, g: usize) {
         let Some(group) = self.bar_groups(i).get(g).cloned() else { return };
         let key = group.key.clone();
-        let items = task_lines(group.pin.is_some(), group.windows.len())
+        let items = task_lines(group.pin.is_some(), group.windows.len(), windows_offers_end_task())
             .into_iter()
             .map(|l| MenuItem {
                 label: tr(l.label()).to_string(),
@@ -342,6 +392,7 @@ impl Host {
                 cmd: match l {
                     TaskLine::Pin | TaskLine::Unpin => MenuCmd::TogglePin(key.clone()),
                     TaskLine::CloseOne | TaskLine::CloseAll => MenuCmd::CloseAll(key.clone()),
+                    TaskLine::EndTask => MenuCmd::EndTask(key.clone()),
                 },
             })
             .collect();
@@ -480,6 +531,11 @@ impl Host {
                     groups[g].windows.iter().for_each(|w| winwatch::close(*w));
                 }
             }
+            MenuCmd::EndTask(key) => {
+                if let Some(g) = find(&key) {
+                    self.end_task(&groups[g]);
+                }
+            }
             MenuCmd::Open(key) => {
                 if let Some(g) = find(&key) {
                     let anchor = self.bars[i].part_on_screen(BarHit::More);
@@ -490,6 +546,32 @@ impl Host {
             MenuCmd::Start(exe) => crate::controls::system::open(&exe),
             MenuCmd::SetAutohide(on) => self.save("autohide", if on { "true" } else { "false" }),
         }
+    }
+
+    /// Ends the app's programs; Explorer's windows are only closed.
+    fn end_task(&self, g: &Group) {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::System::Threading::GetCurrentProcessId;
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+        let running: Vec<(u32, &str, isize)> = g
+            .windows
+            .iter()
+            .map(|&h| {
+                let mut pid = 0u32;
+                unsafe {
+                    GetWindowThreadProcessId(HWND(h as *mut _), Some(&mut pid));
+                }
+                (pid, self.tasks.window(h).map_or("", |w| w.exe.as_str()), h)
+            })
+            .collect();
+        let pids: Vec<(u32, &str)> = running.iter().map(|&(p, e, _)| (p, e)).collect();
+        let ending = to_end(&pids, unsafe { GetCurrentProcessId() });
+        for &(pid, _, h) in &running {
+            if !ending.contains(&pid) {
+                winwatch::close(h);
+            }
+        }
+        ending.into_iter().for_each(end_program);
     }
 
     fn toggle_pin(&mut self, g: &Group) {
@@ -760,9 +842,22 @@ mod tests {
 
     #[test]
     fn an_apps_menu_offers_pinning_and_closing_what_is_open() {
-        assert_eq!(task_lines(false, 0), [TaskLine::Pin]);
-        assert_eq!(task_lines(true, 1), [TaskLine::Unpin, TaskLine::CloseOne]);
-        assert_eq!(task_lines(false, 3), [TaskLine::Pin, TaskLine::CloseAll]);
+        assert_eq!(task_lines(false, 0, false), [TaskLine::Pin]);
+        assert_eq!(task_lines(true, 1, false), [TaskLine::Unpin, TaskLine::CloseOne]);
+        assert_eq!(task_lines(false, 3, false), [TaskLine::Pin, TaskLine::CloseAll]);
         assert_eq!((TaskLine::Unpin.label(), TaskLine::CloseAll.label()), ("Unpin from taskbar", "Close all windows"));
+    }
+
+    #[test]
+    fn end_task_is_offered_only_when_windows_offers_it_and_something_runs() {
+        assert_eq!(task_lines(false, 1, true), [TaskLine::Pin, TaskLine::CloseOne, TaskLine::EndTask]);
+        assert_eq!(task_lines(true, 0, true), [TaskLine::Unpin], "nothing running to end");
+        assert_eq!(TaskLine::EndTask.label(), "End task");
+    }
+
+    #[test]
+    fn end_task_never_ends_pixelperch_or_explorer_and_ends_each_program_once() {
+        let running = [(10, "C:\\A\\app.exe"), (10, "C:\\A\\app.exe"), (11, "C:\\A\\app.exe"), (7, "C:\\Windows\\Explorer.EXE"), (5, "E:\\pp\\pixelperch.exe")];
+        assert_eq!(to_end(&running, 5), [10, 11]);
     }
 }

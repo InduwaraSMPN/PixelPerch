@@ -635,3 +635,4 @@ Line on Show desktop	Ligne sur Afficher le Bureau
 Without it, the strip lights up only under the pointer	Sans elle, la bande ne s'allume que sous le pointeur
 Volume with the wheel	Volume à la molette
 Scroll over the dock to turn the volume	Faites défiler sur le dock pour régler le volume
+End task	Fin de tâche
