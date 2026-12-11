@@ -1,7 +1,9 @@
 //! The Notifications tab: what Windows' notification centre holds, grouped
 //! by app. Click opens the app, × dismisses (in Windows too).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+use super::windows_settings::{self, Allowed};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use windows::Win32::System::SystemInformation::GetTickCount64;
@@ -56,11 +58,12 @@ enum Access {
 
 /// Items that should pop up: new since the last list, not muted, and only
 /// after the first list (what was already there at start isn't news).
-pub fn new_popups<'a>(known: &HashSet<u32>, items: &'a [NotifItem], muted: &[String], primed: bool) -> Vec<&'a NotifItem> {
+/// `banner`: whether Windows lets the item's app show banners.
+pub fn new_popups<'a>(known: &HashSet<u32>, items: &'a [NotifItem], muted: &[String], primed: bool, banner: &dyn Fn(&NotifItem) -> bool) -> Vec<&'a NotifItem> {
     if !primed {
         return Vec::new();
     }
-    items.iter().filter(|i| !known.contains(&i.id) && !is_muted(&i.app, muted)).collect()
+    items.iter().filter(|i| !known.contains(&i.id) && !is_muted(&i.app, muted) && banner(i)).collect()
 }
 
 /// Total height of the grouped list.
@@ -97,8 +100,14 @@ impl NotifPanel {
     }
 
     fn take_list(&mut self, items: &[NotifItem], ctx: &Ctx) {
+        // What was turned off in Windows stays off here too.
+        let mut looked: HashMap<String, Allowed> = HashMap::new();
+        let mut allowed = |i: &NotifItem| *looked.entry(i.aumid.clone()).or_insert_with(|| windows_settings::for_app(&i.aumid));
+        let kept: Vec<NotifItem> = items.iter().filter(|i| allowed(i) != Allowed::Nothing).cloned().collect();
+        let banners: HashSet<u32> = kept.iter().filter(|i| allowed(i) == Allowed::Banner).map(|i| i.id).collect();
+        let items = &kept[..];
         let known: HashSet<u32> = self.store.items.iter().map(|i| i.id).collect();
-        let fresh = new_popups(&known, items, &ctx.cfg.notifications.muted_apps, self.primed);
+        let fresh = new_popups(&known, items, &ctx.cfg.notifications.muted_apps, self.primed, &|i| banners.contains(&i.id));
         if ctx.cfg.popups.notifications {
             self.popups.extend(fresh.iter().map(|i| PopupKind::Notification { app: i.app.clone(), title: i.title.clone(), aumid: i.aumid.clone() }));
         }
@@ -344,14 +353,21 @@ mod tests {
     #[test]
     fn nothing_pops_up_for_the_first_list() {
         let items = [n(1, "Mail")];
-        assert!(new_popups(&HashSet::new(), &items, &[], false).is_empty());
+        assert!(new_popups(&HashSet::new(), &items, &[], false, &|_| true).is_empty());
     }
 
     #[test]
     fn only_new_unmuted_items_pop_up() {
         let items = [n(1, "Mail"), n(2, "Mail"), n(3, "Spam")];
-        let got = new_popups(&HashSet::from([1]), &items, &["spam".to_string()], true);
+        let got = new_popups(&HashSet::from([1]), &items, &["spam".to_string()], true, &|_| true);
         assert_eq!(got.iter().map(|i| i.id).collect::<Vec<_>>(), [2]);
+    }
+
+    #[test]
+    fn apps_without_banners_in_windows_do_not_pop_up() {
+        let items = [n(1, "Mail"), n(2, "Chat")];
+        let got = new_popups(&HashSet::new(), &items, &[], true, &|i: &NotifItem| i.app != "Chat");
+        assert_eq!(got.iter().map(|i| i.id).collect::<Vec<_>>(), [1]);
     }
 
     #[test]

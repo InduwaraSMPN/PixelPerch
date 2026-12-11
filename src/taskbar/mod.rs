@@ -310,8 +310,11 @@ pub fn on_event(e: &AppEvent) {
         AppEvent::TrayChanged => run(Deferred::Tray),
         AppEvent::MicMuted(_) | AppEvent::AudioDeviceChanged => run(Deferred::Mic),
         AppEvent::Notifications(all) => {
+            // An app turned off in Windows gets no badge either.
+            use crate::notifications::windows_settings::{Allowed, for_app};
+            let all: Vec<NotifItem> = all.iter().filter(|i| for_app(&i.aumid) != Allowed::Nothing).cloned().collect();
             NOTES.with_borrow_mut(|n| *n = all.clone());
-            run(Deferred::Notifications(all.clone()));
+            run(Deferred::Notifications(all));
         }
         _ => {}
     }
