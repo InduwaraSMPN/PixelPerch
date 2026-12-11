@@ -224,6 +224,11 @@ struct Host {
     tip: tip::Tip,
     /// Previews of an app's windows.
     peek: Option<peek::Peek>,
+    /// Where the pointer was as it came onto the button it is on (screen px).
+    aim: Option<(i32, i32)>,
+    /// A button crossed on the way to the previews (bar, group): it shows
+    /// its own only if the pointer stays on it.
+    aim_wait: Option<(usize, usize)>,
     badges: badges::Badges,
     /// The screen (monitor id) each window is on.
     screens: HashMap<isize, String>,
@@ -422,6 +427,8 @@ impl Host {
             tray_view: traybar::TrayView::default(),
             tip: tip::Tip::default(),
             peek: None,
+            aim: None,
+            aim_wait: None,
             badges: badges::Badges::default(),
             screens: HashMap::new(),
             press: None,
@@ -939,6 +946,7 @@ impl Host {
         }
         match msg {
             WM_TIMER if wp.0 == peekbar::TIMER_PEEK => self.on_peek_timer(i),
+            WM_TIMER if wp.0 == peekbar::TIMER_AIM => self.on_aim_timer(i),
             WM_TIMER if wp.0 == TIMER_LENS => self.on_lens_timer(i),
             WM_APP_NUMBER => self.on_number(wp.0, lp.0 != 0),
             // The end of a drag isn't a click.
