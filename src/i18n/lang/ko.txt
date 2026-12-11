@@ -316,7 +316,7 @@ Notifications: set up	알림: 설정됨
 Ocean	바다
 Of the words in the island, the dock and Settings	아일랜드, 독, 설정에 표시되는 언어
 Off	끔
-Off: Settings, Pause, Restart and Quit stay on the dock's right-click menu	끔: 설정, 일시 중지, 다시 시작, 종료는 독의 오른쪽 클릭 메뉴에 남습니다
+Off: hidden only while the dock is on; with the dock off the icon stays, for Settings and Quit	끔: 독이 켜져 있을 때만 숨겨집니다. 독이 꺼져 있으면 설정과 종료를 위해 아이콘이 남습니다
 Off: nothing is counted. It never leaves your PC.	끄면 아무것도 기록하지 않습니다. 데이터는 PC 밖으로 나가지 않습니다.
 Office couldn't be started	Office를 시작할 수 없습니다
 Office couldn't convert that file	Office에서 이 파일을 변환할 수 없습니다

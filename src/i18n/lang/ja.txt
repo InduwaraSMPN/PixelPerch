@@ -316,7 +316,7 @@ Notifications: set up	通知：設定済み
 Ocean	オーシャン
 Of the words in the island, the dock and Settings	アイランド、ドック、設定の表示言語
 Off	オフ
-Off: Settings, Pause, Restart and Quit stay on the dock's right-click menu	オフ：設定、一時停止、再起動、終了はドックの右クリックメニューに残ります
+Off: hidden only while the dock is on; with the dock off the icon stays, for Settings and Quit	オフの場合：ドックがオンの間だけ隠れます。ドックがオフのときは、設定と終了のためにアイコンが残ります
 Off: nothing is counted. It never leaves your PC.	オフ：何も記録しません。データが PC の外に出ることはありません。
 Office couldn't be started	Office を起動できませんでした
 Office couldn't convert that file	Office でそのファイルを変換できませんでした

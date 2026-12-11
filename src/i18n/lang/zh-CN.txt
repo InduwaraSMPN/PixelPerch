@@ -316,7 +316,7 @@ Notifications: set up	通知：已设置
 Ocean	海洋
 Of the words in the island, the dock and Settings	灵动岛、程序坞和设置中的文字
 Off	关
-Off: Settings, Pause, Restart and Quit stay on the dock's right-click menu	关闭后：设置、暂停、重启和退出仍在程序坞的右键菜单中
+Off: hidden only while the dock is on; with the dock off the icon stays, for Settings and Quit	关闭后：仅在程序坞开启时隐藏；程序坞关闭时图标保留，以便打开设置和退出
 Off: nothing is counted. It never leaves your PC.	关：不统计任何内容。数据绝不会离开你的电脑。
 Office couldn't be started	无法启动 Office
 Office couldn't convert that file	Office 无法转换该文件
