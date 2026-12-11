@@ -227,6 +227,22 @@ fn make_panel(id: PanelId, tx: &EventSender) -> Box<dyn Panel> {
     }
 }
 
+/// The tab the island opens on: a notification's own while one shows.
+fn tab_on_open(popup: Option<&PopupKind>, ids: &[PanelId], active: usize) -> usize {
+    match popup {
+        Some(PopupKind::Notification { .. }) => ids.iter().position(|i| *i == PanelId::Notifications).unwrap_or(active),
+        _ => active,
+    }
+}
+
+/// The app a click on `popup` opens: a notification's, when known.
+fn app_of_popup(popup: Option<&PopupKind>) -> Option<&str> {
+    match popup {
+        Some(PopupKind::Notification { aumid, .. }) if !aumid.is_empty() => Some(aumid),
+        _ => None,
+    }
+}
+
 fn panel_ids(cfg: &Config) -> Vec<PanelId> {
     // The dock's battery opens Windows' quick settings instead.
     let windows_quick = cfg.taskbar.enabled && cfg.taskbar.battery == crate::config::BatteryOpens::Windows;
@@ -587,7 +603,14 @@ impl App {
     /// none is left, returns to the closed island (or opens it if hovered).
     fn show_current_popup(&mut self) {
         let now = Self::now_ms();
-        let showing = self.popups.current(now).map(PopupKind::size);
+        let current = self.popups.current(now);
+        // A notification can be clicked to open its app; the rest let
+        // clicks through to what is under them.
+        let clickable = app_of_popup(current).is_some();
+        let showing = current.map(PopupKind::size);
+        if self.size != SizeClass::Expanded {
+            overlay::set_click_through(self.hwnd(), !clickable);
+        }
         let Some(size) = showing else {
             unsafe {
                 let _ = KillTimer(Some(self.hwnd()), TIMER_POPUP);
@@ -596,10 +619,7 @@ impl App {
                 if self.cursor_inside() {
                     self.expand();
                 } else {
-                    let _ = self.visual.fade_content(0.0, FADE_OUT_MS, 0);
-                    if let Err(e) = self.place(self.rest_size(), true) {
-                        log::debug(&format!("popup close failed: {e}"));
-                    }
+                    self.close_popup();
                 }
             }
             return;
@@ -621,6 +641,14 @@ impl App {
             unsafe {
                 SetTimer(Some(self.hwnd()), TIMER_POPUP, wait, None);
             }
+        }
+    }
+
+    /// Back to the closed island from a popup.
+    fn close_popup(&mut self) {
+        let _ = self.visual.fade_content(0.0, FADE_OUT_MS, 0);
+        if let Err(e) = self.place(self.rest_size(), true) {
+            log::debug(&format!("popup close failed: {e}"));
         }
     }
 
@@ -1282,6 +1310,8 @@ impl App {
         }
         if self.dwell.update(inside, now, delay) {
             self.pick_first_tab();
+            let ids: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
+            self.active = tab_on_open(self.popups.current(now), &ids, self.active);
             self.expand();
             return;
         }
@@ -1679,6 +1709,21 @@ impl App {
                 }
                 Some(LRESULT(1))
             }
+            WM_LBUTTONUP if self.size.is_popup() => {
+                if let Some(id) = app_of_popup(self.popups.current(Self::now_ms())).map(str::to_owned) {
+                    // Checked and opened as a shell item, never as a command line.
+                    crate::taskbar::pins::launch_app(&id);
+                    self.waiting.extend(self.popups.clear());
+                    unsafe {
+                        let _ = KillTimer(Some(self.hwnd()), TIMER_POPUP);
+                    }
+                    overlay::set_click_through(self.hwnd(), true);
+                    // The app is coming: the island doesn't open under the pointer.
+                    self.dwell.block_until_leave();
+                    self.close_popup();
+                }
+                Some(LRESULT(0))
+            }
             WM_LBUTTONUP => {
                 if let Some(t) = self.touch.take() {
                     unsafe {
@@ -1860,6 +1905,27 @@ fn music_colour(live: Option<crate::config::Rgba>, on: bool, size: SizeClass) ->
 mod tests {
     use super::*;
     use crate::config::Rgba;
+
+    fn notice(aumid: &str) -> PopupKind {
+        PopupKind::Notification { app: "App".into(), title: "Hi".into(), aumid: aumid.into() }
+    }
+
+    #[test]
+    fn a_notification_showing_opens_the_island_on_its_tab() {
+        let ids = [PanelId::Music, PanelId::Notifications];
+        assert_eq!(tab_on_open(Some(&notice("a.b")), &ids, 0), 1);
+        assert_eq!(tab_on_open(Some(&PopupKind::Error("x".into())), &ids, 0), 0, "other popups keep the tab");
+        assert_eq!(tab_on_open(None, &ids, 0), 0);
+        assert_eq!(tab_on_open(Some(&notice("a.b")), &[PanelId::Music], 0), 0, "no tab to show it in");
+    }
+
+    #[test]
+    fn a_click_on_a_notification_opens_the_app_it_came_from() {
+        assert_eq!(app_of_popup(Some(&notice("com.squirrel.Discord.Discord"))), Some("com.squirrel.Discord.Discord"));
+        assert_eq!(app_of_popup(Some(&notice(""))), None, "nothing known to open");
+        assert_eq!(app_of_popup(Some(&PopupKind::Error("x".into()))), None);
+        assert_eq!(app_of_popup(None), None);
+    }
 
     #[test]
     fn windows_quick_settings_on_the_battery_takes_the_controls_tab_off_the_island() {

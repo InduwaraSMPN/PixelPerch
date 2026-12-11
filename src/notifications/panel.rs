@@ -100,7 +100,7 @@ impl NotifPanel {
         let known: HashSet<u32> = self.store.items.iter().map(|i| i.id).collect();
         let fresh = new_popups(&known, items, &ctx.cfg.notifications.muted_apps, self.primed);
         if ctx.cfg.popups.notifications {
-            self.popups.extend(fresh.iter().map(|i| PopupKind::Notification { app: i.app.clone(), title: i.title.clone() }));
+            self.popups.extend(fresh.iter().map(|i| PopupKind::Notification { app: i.app.clone(), title: i.title.clone(), aumid: i.aumid.clone() }));
         }
         if !fresh.is_empty() && !self.is_open {
             self.unread = true;
