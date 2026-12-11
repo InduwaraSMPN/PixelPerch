@@ -278,7 +278,7 @@ impl App {
             scale: 1.0,
             primary: true,
         });
-        let tray = Tray::add(hwnd);
+        let tray = Tray::add(hwnd, cfg.general.show_tray_icon);
         let taskbar_created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
         crate::calendar::feeds::set_notes(cfg.calendar.notes);
         let panels = arrange_panels(&panel_ids(&cfg), Vec::new(), &tx);
@@ -1167,6 +1167,7 @@ impl App {
         }
         self.set_island_theme();
         crate::calendar::feeds::set_notes(self.cfg.current.calendar.notes);
+        self.tray.set_visible(self.cfg.current.general.show_tray_icon);
         let cfg = &self.cfg.current;
         taskbar::sync(cfg, &self.dev, &self.tx);
         let new_order = panel_ids(cfg);
@@ -1191,6 +1192,7 @@ impl App {
 
     fn set_paused(&mut self, paused: bool) {
         self.paused = paused;
+        taskbar::set_paused(paused);
         if paused {
             self.collapse();
         }
