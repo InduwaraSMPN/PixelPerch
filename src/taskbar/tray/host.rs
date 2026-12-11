@@ -16,7 +16,7 @@ use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyIcon, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW,
-    GetPropW, GetWindowThreadProcessId, HICON, HWND_TOPMOST, InSendMessage, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, RemovePropW,
+    GetPropW, GetWindowThreadProcessId, HICON, HWND_TOPMOST, InSendMessage, IsWindow, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, RemovePropW,
     SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetPropW, SetWindowPos, TranslateMessage,
     WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_COPYDATA, WM_DESTROY, WM_USER, WNDCLASSEXW, WNDPROC, WS_CHILD, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_POPUP,
@@ -192,6 +192,12 @@ impl TrayHost {
     /// Drops the icons of a window that is gone; whether there were any.
     pub fn remove_window(&self, hwnd: u32) -> bool {
         lock(&self.shared.store).remove_window(hwnd)
+    }
+
+    /// Drops the icons of apps that ended without saying so (Windows'
+    /// own taskbar waits for the pointer to find them); whether any went.
+    pub fn remove_dead(&self) -> bool {
+        lock(&self.shared.store).remove_dead(|h| unsafe { IsWindow(Some(HWND(wide_handle(h) as *mut _))) }.as_bool())
     }
 }
 

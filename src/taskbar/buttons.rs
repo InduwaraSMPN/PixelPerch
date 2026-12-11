@@ -538,6 +538,7 @@ impl Host {
             MenuCmd::EndTask(key) => {
                 if let Some(g) = find(&key) {
                     self.end_task(&groups[g]);
+                    self.sweep_tray_soon(self.bars[i].hwnd);
                 }
             }
             MenuCmd::Open(key) => {

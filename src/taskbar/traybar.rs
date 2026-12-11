@@ -77,6 +77,13 @@ impl Host {
         }
     }
 
+    /// Drops the icons of apps that are gone, and shows the rest.
+    pub(super) fn sweep_tray(&mut self) {
+        if self.tray.as_ref().is_some_and(|t| t.remove_dead()) {
+            self.on_tray_changed();
+        }
+    }
+
     /// Reads the icons again from the receiver.
     pub(super) fn refresh_tray(&mut self) {
         let Some(t) = &self.tray else {
@@ -219,6 +226,7 @@ impl Host {
             self.redraw(i);
             return;
         }
+        self.sweep_tray();
         let last = self.last_close.as_ref().map(|(k, t)| (k, *t));
         if !flyout::should_reopen(last, &kind, super::buttons::now_ms()) || self.tray_view.more.is_empty() {
             return;

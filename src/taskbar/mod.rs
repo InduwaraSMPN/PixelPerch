@@ -94,6 +94,11 @@ const TIMER_LENS: usize = 7;
 const TIMER_LOOK: usize = 8;
 /// A work area change the guard held back, tried again (issue #9).
 const TIMER_SPACE: usize = 9;
+/// Looks for tray icons of an ended app (peekbar has 6 and 10).
+const TIMER_DEAD: usize = 11;
+const DEAD_MS: u32 = 1000;
+/// How many looks: a big app can take a few seconds to end.
+const DEAD_LOOKS: u32 = 4;
 const LOOK_MS: u32 = 500;
 const EXPLORER_MS: u32 = 500;
 const EXPLORER_LOOKS: u32 = 20;
@@ -196,6 +201,8 @@ struct Host {
     explorer: Option<isize>,
     /// Looks left at a restarted Explorer (see `TIMER_EXPLORER`).
     explorer_looks: u32,
+    /// Looks left for tray icons of an app End task ended.
+    dead_looks: u32,
     work_guard: workarea::Guard,
     /// The strips our docks last kept from maximised windows.
     held: Vec<RectI>,
@@ -413,6 +420,7 @@ impl Host {
             watchdog: None,
             explorer: None,
             explorer_looks: 0,
+            dead_looks: 0,
             work_guard: workarea::Guard::default(),
             held: Vec::new(),
             hover: None,
@@ -582,6 +590,24 @@ impl Host {
             }
         }
         self.keep_space();
+    }
+
+    /// Looks for the tray icons of an app End task ended, a few times.
+    fn sweep_tray_soon(&mut self, hwnd: HWND) {
+        self.dead_looks = DEAD_LOOKS;
+        unsafe {
+            SetTimer(Some(hwnd), TIMER_DEAD, DEAD_MS, None);
+        }
+    }
+
+    fn on_dead_timer(&mut self, hwnd: HWND) {
+        self.dead_looks = self.dead_looks.saturating_sub(1);
+        if self.dead_looks == 0 {
+            unsafe {
+                let _ = KillTimer(Some(hwnd), TIMER_DEAD);
+            }
+        }
+        self.sweep_tray();
     }
 
     /// A restarted Explorer shows its taskbar at some point while starting.
@@ -972,6 +998,7 @@ impl Host {
             }
             WM_TIMER if wp.0 == TIMER_LOOK => self.on_look_timer(hwnd),
             WM_TIMER if wp.0 == TIMER_EXPLORER => self.on_explorer_timer(hwnd),
+            WM_TIMER if wp.0 == TIMER_DEAD => self.on_dead_timer(hwnd),
             WM_TIMER if wp.0 == TIMER_SPACE => {
                 unsafe {
                     let _ = KillTimer(Some(hwnd), TIMER_SPACE);
